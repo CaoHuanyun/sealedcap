@@ -41,6 +41,29 @@ export default defineConfig({
       url: configVariable('SEPOLIA_RPC_URL'),
       accounts: [configVariable('SEPOLIA_PRIVATE_KEY')],
     },
+    // SealedCap live evidence is on BSC testnet (97). RPC defaults to a
+    // public endpoint; the deployer key is env-only, never hardcoded.
+    // With no key set the network is read-only (no accounts).
+    bscTestnet: {
+      type: 'http',
+      chainType: 'l1',
+      chainId: 97,
+      url: process.env.BSC_TESTNET_RPC_URL ?? 'https://bsc-testnet-rpc.publicnode.com',
+      accounts: process.env.BSC_TESTNET_PRIVATE_KEY
+        ? [process.env.BSC_TESTNET_PRIVATE_KEY]
+        : [],
+    },
+    // Mainnet placeholder for the production path — not deployed to,
+    // unaudited; see README cost estimate and Limitations before use.
+    bscMainnet: {
+      type: 'http',
+      chainType: 'l1',
+      chainId: 56,
+      url: process.env.BSC_MAINNET_RPC_URL ?? 'https://bsc-dataseed.binance.org',
+      accounts: process.env.BSC_MAINNET_PRIVATE_KEY
+        ? [process.env.BSC_MAINNET_PRIVATE_KEY]
+        : [],
+    },
   },
   verify: {
     etherscan: {

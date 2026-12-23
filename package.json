@@ -1,25 +1,25 @@
 {
-  "name": "fhevm-hardhat-template",
-  "version": "0.0.0",
-  "description": "Hardhat v3 based template for developing FHEVM Solidity smart contracts",
+  "name": "sealedcap",
+  "version": "0.1.0",
+  "description": "SealedCap \u2014 sealed-bid allocation with tiered caps (Zama FHE on BNB Chain); total public, individual sealed",
   "private": true,
   "license": "BSD-3-Clause-Clear",
   "type": "module",
-  "homepage": "https://github.com/zama-ai/fhevm-hardhat-template",
+  "homepage": "https://github.com/CaoHuanyun/sealedcap",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/zama-ai/fhevm-hardhat-template.git"
+    "url": "git+https://github.com/CaoHuanyun/sealedcap.git"
   },
   "keywords": [
+    "sealedcap",
     "fhevm",
     "zama",
-    "eth",
-    "ethereum",
-    "dapps",
-    "wallet",
-    "web3",
-    "typescript",
-    "hardhat"
+    "bnb-chain",
+    "bsc",
+    "sealed-bid",
+    "fhe",
+    "hardhat",
+    "typescript"
   ],
   "engines": {
     "node": ">=22.23.4",
@@ -41,7 +41,9 @@
     "prettier:write": "prettier --write \"**/*.{js,json,md,ts,yml}\"",
     "test": "hardhat test",
     "test:coverage": "hardhat test --coverage",
-    "verify:sepolia": "hardhat verify --network sepolia"
+    "verify:sepolia": "hardhat verify --network sepolia",
+    "deploy:bsc-testnet": "hardhat ignition deploy --network bscTestnet ignition/modules/SealedCap.ts",
+    "deploy:bsc-mainnet": "hardhat ignition deploy --network bscMainnet ignition/modules/SealedCap.ts"
   },
   "dependencies": {
     "@fhevm/solidity": "^0.14.9",
@@ -66,5 +68,6 @@
   },
   "overrides": {
     "ws@>=8.0.0 <8.23.0": "^8.23.0"
-  }
+  },
+  "acknowledgements": "Built on the official zama-ai/fhevm-hardhat-template (BSD-3-Clause-Clear, root LICENSE); SealedCap contracts are MIT (SPDX headers in contracts/*.sol)."
 }

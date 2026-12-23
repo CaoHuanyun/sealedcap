@@ -1,4 +1,4 @@
-// SealedCap ABI — generated from fhevm-template/artifacts/contracts/SealedCap.sol/SealedCap.json
+// SealedCap ABI — generated from artifacts/contracts/SealedCap.sol/SealedCap.json (npm run compile)
 // Do not hand-edit; regenerate + verify with: node frontend/check-abi.mjs
 export const SEALEDCAP_ABI = [
   {

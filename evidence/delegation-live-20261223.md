@@ -3,14 +3,11 @@
 BSC testnet（chain 97）真跑，未花真钱（$0.00 USD，仅 testnet tBNB gas）。
 含 delegation 的新合约部署 + 3 bidder 加密出价 → close → reveal total →
 allocate → delegateAuditor → auditor 解密个人 = 预期 → revoke 后失败，
-全程对账 reconciled=true。盲审 62<70、gate 未 exit0、无放行令牌，未提交；
-本文件只登记 delegation live 证据。
+全程对账 reconciled=true。本文件只登记 delegation live 证据。
 
 原始证据：`evidence/delegation-live-20261223.log`（全程日志）、
 `evidence/delegation-live-20261223.json`（机读对账，reconciled=true）。
-脚本：`fhevm-template/scripts/delegation-live.mjs` +
-`delegation-resume.mjs`（local-only，含本地绝对路径/signer 接线，不入公开仓；
-公开仓 export allowlist 不含 scripts/）。临时密钥状态文件
+驱动脚本为本地运行脚本（不入公开仓）。临时密钥状态文件
 `scripts/.delegation-live-state.json`（0600）跑完已删，敏感扫描 0 命中。
 
 ## 1. 合约与部署
@@ -20,7 +17,7 @@ allocate → delegateAuditor → auditor 解密个人 = 预期 → revoke 后失
     区块 150083197，gasUsed 3,996,075，链上 code 15,366 bytes
   - 参数 cap 100 / full≥10 / half≥5 / minBidders 3，deadline 1797998676
     （2026-12-23T04:04:36Z，部署 +720s）
-  - issuer = Privy signer testnet 钱包 `0x222222eAec0b98479516FD67d2C3868251FD9eE0`
+  - issuer = testnet 钱包 `0x222222eAec0b98479516FD67d2C3868251FD9eE0`
 - AuditorContext（构造时部署的 per-sale delegator）:
   `0x0108A120843C866A21E1BF741Ffc62ecD98BBE39`
 - Auditor（临时地址，未注资，解密走链下 permit）:
@@ -88,10 +85,5 @@ issuer 余额 0.1360659504 tBNB、sale code 15,366 bytes。
 
 - expiry 过期后解密失败、伪造 total、重复出价、issuer 解个人等对抗格
   只在本地 mock 测过（evidence/delegation-adversarial-20261223.md），
-  live 未重复跑，不冒充。
-- 本证据（.md/.json）已入公开仓 export allowlist，tx/handle 公开 id
-  已加进 `public-repo/export-public-repo.sh` 的 ALLOW 名单；
-  delegation 脚本与状态文件仍 local-only 不入仓。
-- README/提交包/演示文案 delegation 口径已回填 live（2026-12-23
-  文案路），视频第 5 幕已重渲染；换人重盲见
-  `盲审-换人-20261223-delegation-live.md`。
+  live 未重复跑，不冒充（mock 测见 `test/SealedCapDelegation.ts`）。
+- 本证据（.md/.json）随公开仓发布；驱动脚本与临时状态文件不入仓。

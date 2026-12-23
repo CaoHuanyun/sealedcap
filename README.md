@@ -45,7 +45,14 @@ Not yet: mainnet deployment, security audit, production settlement.
 
 1. **Problem**: visible bids leak intent (front-running, copy-trading, issuer discrimination); SealedCap keeps price/desired/allocation FHE-sealed and reveals only the aggregate `totalRaw`.
 2. **Live proof (BSC testnet, reconciled)**: full flow 66/33/0 (`evidence/fhevm-live-20261223.md`) · auditor delegation denied→66/33/0→denied (`evidence/delegation-live-20261223.md`) · escrow/claim mint 66 + zero refund + issuer withdraw (`evidence/escrow-claim-live-20261223.md`).
-3. **Try it**: hosted demo https://caohuanyun.github.io/sealedcap/frontend/ (read-only state, no wallet) — or replay a completed sale end-state in one click: [full flow](https://caohuanyun.github.io/sealedcap/frontend/?sale=0x79a57748efa1d49246f861815da52026f2a7f1a7) · [delegation](https://caohuanyun.github.io/sealedcap/frontend/?sale=0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295) · [escrow/claim](https://caohuanyun.github.io/sealedcap/frontend/?sale=0xcd303291c70ab3f8a0db783a6f369a427eeb900e). The default judge sale stays open for a real sealed bid until 2027-01-19; its close/reveal/allocate end-state is exactly what the three completed sales already show.
+3. **Try it**: hosted demo https://caohuanyun.github.io/sealedcap/frontend/ (read-only state, no wallet) — or replay a completed sale end-state in one click: [full flow](https://caohuanyun.github.io/sealedcap/frontend/?sale=0x79a57748efa1d49246f861815da52026f2a7f1a7) · [delegation](https://caohuanyun.github.io/sealedcap/frontend/?sale=0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295) · [escrow/claim](https://caohuanyun.github.io/sealedcap/frontend/?sale=0xcd303291c70ab3f8a0db783a6f369a427eeb900e). **Judge-sale timeline (explicit):** bidding on the default judge sale closes
+**2027-01-19T12:00:00Z** — after the hackathon submission deadline — so during
+judging you can place a real sealed bid, but that sale's own
+close→reveal→allocate→claim sequence only runs after 2027-01-19 (anyone may
+trigger it then). **The default way to see the end-state during judging is
+the one-click replay of the three completed sales above** (full flow,
+delegation, escrow/claim), which already show exactly that sequence
+reconciled on chain.
 4. **Video (180s)**: https://youtu.be/baID6svhgC4 · **Tests**: `npm test` (18 mock tests incl. 50-bidder scale).
 
 ## The problem
@@ -111,11 +118,18 @@ flowchart LR
 npm install
 npm test          # Hardhat FHE mock: full flow, cancel, delegation, escrow adversarial, 50-bidder scale (18 tests)
 npm run compile   # solc 0.8.27; deployed size 24,494 B (EIP-170 limit 24,576)
-# Deploy your own sale (constructor: cap, fullTier, halfTier, deadline,
-# minBidders>=3, depositWei; cap <= uint64.max/200, max 200 bidders):
-#   any Hardhat/ethers deploy of contracts/SealedCap.sol on a Zama FHE
-#   chain (live evidence here is BSC testnet 97); no env vars needed for
-#   tests, Sepolia deploy uses SEPOLIA_RPC_URL/SEPOLIA_PRIVATE_KEY.
+# Deploy your own sale on BSC testnet (97) — one command, key from env only:
+#   1. edit ignition/parameters.example.json (cap, tierFull, tierHalf,
+#      deadline = future unix seconds, minBidders>=3, depositWei)
+#   2. BSC_TESTNET_PRIVATE_KEY=0x... npm run deploy:bsc-testnet -- \
+#        --parameters ignition/parameters.example.json
+# The deployer becomes issuer; the constructor also deploys the per-sale
+# auditor context. cap <= uint64.max/200, max 200 bidders.
+# BSC mainnet (56) is configured the same way (BSC_MAINNET_PRIVATE_KEY,
+# npm run deploy:bsc-mainnet) as a production-path placeholder only —
+# this build is unaudited and has NOT been deployed to mainnet.
+# No env vars are needed for tests; optional RPC overrides:
+# BSC_TESTNET_RPC_URL / BSC_MAINNET_RPC_URL.
 # or open the hosted frontend:
 # https://caohuanyun.github.io/sealedcap/frontend/
 ```
@@ -160,7 +174,34 @@ local-mock evidence, not live).
 | 50 | 50 mock | 5 (~4.9M gas/batch mock) | 10 (~1.5M gas/batch mock) | `evidence/scale-benchmark-20261223.md` |
 | 200 (MAX_BIDDERS) | 200 | 20 | 40 | arithmetic from batch sizes; **not live-verified** |
 
-Per-bidder cost is O(1) tx; lifecycle cost is O(n/batch) permissionless txs anyone may trigger. No 50/200-bidder live run and no mainnet cost claim — mock HCU limits may differ live.
+Per-bidder cost is O(1) tx; lifecycle cost is O(n/batch) permissionless txs anyone may trigger. No 50/200-bidder live run — mock HCU limits may differ live.
+
+### Mainnet cost estimate (extrapolation, not a quote)
+
+Derived only from gas already measured above and in the evidence files
+(deploy 5,961,257 gas live for the judge sale; submitBid 763,084 gas live
+from the hosted browser, 1,075,255 avg in the 50-bidder mock; reveal
+~4.88M gas/batch and allocate ~1.53M gas/batch, mock averages). Formula:
+`cost = gas x gasPrice`; the USD column uses a purely illustrative
+1 gwei and a hypothetical $600/BNB — neither is a market quote, and BSC
+gas price and BNB price both move. Scale linearly for other values
+(e.g. x3 at 3 gwei).
+
+| Step | Gas (measured basis) | BNB @ 1 gwei | USD @ 1 gwei, $600/BNB (illustrative) |
+|---|---|---|---|
+| Deploy one sale (+ auditor context) | 5,961,257 live | 0.00596 | ~$3.58 |
+| submitBid, per bidder (excl. refundable deposit) | 763k live / 1,075k mock avg | 0.00076–0.00108 | ~$0.46–0.65 |
+| revealTotal batch (10 bidders) | ~4,883,800 mock avg | 0.00488 | ~$2.93 |
+| allocate batch (5 bidders) | ~1,526,989 mock avg | 0.00153 | ~$0.92 |
+| Full lifecycle, 50 bidders (5 reveal + 10 allocate batches) | ~39.7M | 0.0397 | ~$23.81 |
+| Full lifecycle, 200 bidders (20 + 40 batches) | ~158.8M | 0.1588 | ~$95.25 |
+
+Caveats: mock gas/HCU behaviour may differ on mainnet; Zama relayer/KMS
+fees (if any in production) are not included; the per-bid deposit is
+escrow, not a cost (refunded or paid to issuer proceeds per the rules);
+claim/withdraw/delegate txs are small next to reveal/allocate. This is a
+planning envelope from testnet/mock measurements — there is no mainnet
+deployment and no security audit yet (see Limitations).
 
 ## Limitations & production v2 (honest)
 

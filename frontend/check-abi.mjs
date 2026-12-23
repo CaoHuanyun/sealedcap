@@ -1,12 +1,31 @@
 // Reconcile frontend/abi.mjs against the compiled artifact.
 // Usage: node frontend/check-abi.mjs   (exit 0 = identical ABI)
-import { readFileSync } from 'node:fs';
+// Works in both layouts: published repo (artifacts/ at root, after
+// `npm run compile`) and the local workspace (fhevm-template/artifacts/).
+import { existsSync, readFileSync } from 'node:fs';
 import { SEALEDCAP_ABI } from './abi.mjs';
 
-const artifact = JSON.parse(readFileSync(
-  new URL('../fhevm-template/artifacts/contracts/SealedCap.sol/SealedCap.json', import.meta.url),
-  'utf8'));
-const canon = (x) => JSON.stringify(x, Object.keys(x).sort());
+const candidates = [
+  '../artifacts/contracts/SealedCap.sol/SealedCap.json',
+  '../fhevm-template/artifacts/contracts/SealedCap.sol/SealedCap.json',
+  './artifacts/contracts/SealedCap.sol/SealedCap.json',
+];
+const found = candidates
+  .map((rel) => new URL(rel, import.meta.url))
+  .find((url) => existsSync(url));
+
+if (!found) {
+  console.error(
+    'ERROR: compiled artifact not found (looked for artifacts/contracts/' +
+    'SealedCap.sol/SealedCap.json next to frontend/, and under ' +
+    'fhevm-template/ for the local layout).\n' +
+    'From a fresh clone, build it first:\n' +
+    '  npm install && npm run compile\n' +
+    'then re-run: node frontend/check-abi.mjs');
+  process.exit(1);
+}
+
+const artifact = JSON.parse(readFileSync(found, 'utf8'));
 const a = JSON.stringify(SEALEDCAP_ABI);
 const b = JSON.stringify(artifact.abi);
 if (a === b) {
@@ -16,6 +35,6 @@ if (a === b) {
 } else {
   console.error('ABI MISMATCH between frontend/abi.mjs and artifact');
   console.error('frontend entries:', SEALEDCAP_ABI.length, 'artifact entries:', artifact.abi.length);
+  console.error('Regenerate frontend/abi.mjs from the artifact ABI, then re-run this check.');
   process.exit(1);
 }
-void canon;

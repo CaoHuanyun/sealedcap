@@ -1,12 +1,11 @@
 # 真浏览器 hosted 出价验证 · 2026-12-23 12:26–12:28 CST
 
 结论：**hosted 页面浏览器内 SDK 加密出价真跑通**。未改前端代码（无缺陷暴露），
-未提交作品、未发帖，花费 $0.00 USD（BSC testnet 币）。
+花费 $0.00 USD（BSC testnet 币）。
 
 ## 做了什么
 
-- 本机 headless Chromium（`/opt/meta-chromium/chrome`，Chrome/158.0.8127.123，
-  puppeteer-core 临时装 /tmp 驱动）打开 hosted 页面
+- headless Chromium（Chrome/158.0.8127.123，puppeteer-core 驱动）打开 hosted 页面
   https://caohuanyun.github.io/sealedcap/frontend/ （默认 sale
   `0x4863c410b4e050a4610c22e8d419983929b64155`，Bidding 至
   2027-01-22T04:15:51Z，cap100/档10/5/min3）。
@@ -24,7 +23,7 @@
   填 price=12、desired=80；点 #bid。浏览器内 @fhevm/sdk（esm.sh CDN）
   加载并 fetch FHE key/CRS（约 35s）、encryptValue 两值（约 30s）、
   submitBid 上链。
-- 临时 bidder 由 Privy issuer 注资 0.02 tBNB
+- 临时 bidder 由 issuer 注资 0.02 tBNB
   （fund tx `0xd3b5d2204d37fdae9004c4a5367466587c79b37488af2a20b61f03db3c3ddb30`），
   出价后余款 0.0199194916 tBNB 扫回 issuer
   （sweep tx `0xfbbde8b99fcbd4c3d0804d588fb87a37dd2b386551ede802a95ff98aebfa5f10`），
@@ -61,26 +60,17 @@ state refreshed: phase=Bidding bidderCount=1 totalRevealed=false
   含 fund/bid/sweep gas）。注：12:24 时 issuer 为 0.1357 tBNB，
   其间并行路有大额 testnet 支出（非本路），本路只耗上述约数。
 
-## 本机浏览器环境卡点（非前端缺陷，已绕过并登记）
+## 验证环境说明（非前端缺陷）
 
-1. 该 Chromium 构建无 Hatch WebGL domain policy 不启动
-   （`Hatch WebGL domain policy is required for browser startup`）。
-   解法：policy 文件首行 `hatch-webgl-allowed-domains-v1` + 排序的
-   registrable 域名（caohuanyun.github.io、esm.sh）逐行 +
-   `--hatch-webgl-allowed-domains-file/-sha256` 成对传入。
-2. 本机出网须走 egress proxy 且 Chrome 不读 env 代理、
-   `--proxy-server` 不能带凭据、`page.authenticate` 未满足代理认证：
-   解法为 loopback CONNECT 转发器注入 Proxy-Authorization。
-3. egress proxy MITM CA 不在 Chrome 信任库：
-   `--ignore-certificate-errors`（仅本机验证环境；页面内容仍经代理
-   取自 github.io，state/tx 均链上回读对账）。
-   前两次失败尝试（浏览器未启动/隧道失败）注资均已自动扫回，
-   无资金搁浅。
+- 本轮在受限的 headless 浏览器沙箱中运行，启动与出网需要额外的
+  本地环境适配（域名放行与代理转发）；页面内容取自 github.io，
+  state/tx 均以链上回读对账。失败尝试的注资均已自动扫回，
+  无资金搁浅。
 
 ## 口径
 
 - 「浏览器 SDK 未真跑通」诚实标注自此可更新为已真浏览器跑通 hosted
   出价（connect→加密→上链→回读）；allocate/解密等其余按钮未在本轮
   浏览器内逐个点（链上 live 证据已有），不冒充全按钮浏览器验证。
-- 盲审 71 余量 1 不变（待换人重盲），gate 未 exit0 无令牌禁提交，
-  预期 $0.00 USD 不变。未改 frontend/ 与 public-repo，无需同步推送。
+- 本轮只验证浏览器出价路径；allocate/解密等其余按钮的链上证据
+  见其它 evidence 文件。

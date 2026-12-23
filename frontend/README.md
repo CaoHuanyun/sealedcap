@@ -85,10 +85,18 @@ and point the importmap at the bundle; no app code changes needed.
 
 ## Checks
 
+From the repo root of a fresh clone (contracts/ and frontend/ side by side):
+
 ```bash
+npm install                    # provides ethers + Hardhat toolchain
+npm run compile                # builds artifacts/ for the ABI check
 node --check frontend/app.mjs
 node frontend/check-abi.mjs    # frontend ABI === compiled artifact ABI
 node frontend/read-state.mjs   # read-only live state of the default contract
 ```
+
+Both check scripts also work in the local layout where the Hardhat project
+sits in `fhevm-template/` next to `frontend/`; if dependencies or the
+compiled artifact are missing they print the exact fix instead of crashing.
 
 Replay a completed sale: open `index.html?sale=0x79a57748efa1d49246f861815da52026f2a7f1a7` (full flow), `?sale=0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295` (delegation) or `?sale=0xcd303291c70ab3f8a0db783a6f369a427eeb900e` (escrow/claim) — the page pre-fills that sale and loads its final state read-only.
