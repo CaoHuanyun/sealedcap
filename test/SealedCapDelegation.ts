@@ -31,7 +31,7 @@ void describe('SealedCap auditor delegation + adversarial', async function () {
   // cap 100, full>=10, half>=5, minBidders 3; bids (12,80)(7,80)(3,50)
   // => raw 80/40/0, totalRaw 120, allocations 66/33/0, aggregate 99.
   async function setupBidding() {
-    const sale: any = await viem.deployContract('SealedCap', [100n, 10n, 5n, BigInt((await nowTs()) + 60), 3n]);
+    const sale: any = await viem.deployContract('SealedCap', [100n, 10n, 5n, BigInt((await nowTs()) + 60), 3n, 0n]);
     await bid(sale, a, 12n, 80n);
     await bid(sale, b, 7n, 80n);
     await bid(sale, c, 3n, 50n);
@@ -190,7 +190,7 @@ void describe('SealedCap auditor delegation + adversarial', async function () {
   });
 
   void it('repeat bid and issuer bid are rejected', async function () {
-    const sale: any = await viem.deployContract('SealedCap', [100n, 10n, 5n, BigInt((await nowTs()) + 600), 3n]);
+    const sale: any = await viem.deployContract('SealedCap', [100n, 10n, 5n, BigInt((await nowTs()) + 600), 3n, 0n]);
     await bid(sale, a, 12n, 80n);
     await assert.rejects(bid(sale, a, 20n, 999n), /first bid is final/);
     await assert.rejects(bid(sale, issuer, 12n, 80n), /issuer cannot bid/);

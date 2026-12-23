@@ -19,7 +19,19 @@ The hosted page defaults to a fresh open sale
 2027-01-22T04:15:51Z, cap 100, tiers 10/5, minBidders 3) so judges can
 place a real sealed bid; read-only state needs no wallet. It also has an
 auditor-delegation panel (grant/revoke/status/delegated decrypt).
-Not yet: published video, escrow/claim, scale benchmarks.
+Escrow/claim (minimal economic loop) has also run live on BSC testnet:
+sale `0xcd303291c70ab3f8a0db783a6f369a427eeb900e` escrowed 0.005 tBNB per bid (0.015 total), bidder0 claimed
+and minted 66 allocation units with the deposit going to issuer proceeds
+(withdrawn), the zero-allocation bidder claimed a full deposit refund,
+and the unclaimed bidder's deposit remains escrowed
+(`evidence/escrow-claim-live-20261223.md`). The hosted page itself has
+placed a real sealed bid from a true browser session (headless Chromium,
+injected EIP-1193 wallet, in-browser SDK encryption): tx
+`0x44956ace638432101deae226b15d6ee5b4bf966160bd564ed724daff8076a97c`,
+bidderCount 0→1 on the default sale
+(`evidence/browser-hosted-bid-20261223.md`).
+Video (180s demo): https://youtu.be/p-cfadDtePk
+Not yet: scale benchmarks.
 
 ## The problem
 
@@ -49,6 +61,9 @@ sees the full picture only under a time-boxed, revocable delegation
 grant, denied after revoke — `evidence/delegation-live-20261223.md`;
 expiry and forged-total adversarial cases are covered in local mock
 tests, `test/SealedCapDelegation.ts`).
+Claiming is voluntary and is the only step that makes the claimer's own
+allocation publicly decryptable (so the contract can verify it against KMS
+signatures before minting); price/desired/raw and non-claimers stay sealed.
 Address/timing metadata is public — we do not claim metadata privacy.
 See `docs/ACL-and-threat-model.md` for the full matrix and threat model.
 
@@ -56,14 +71,15 @@ See `docs/ACL-and-threat-model.md` for the full matrix and threat model.
 
 ```sh
 npm install
-npm test          # Hardhat FHE mock: full flow, cancel, delegation adversarial
+npm test          # Hardhat FHE mock: full flow, cancel, delegation + escrow adversarial (16 tests)
 # or open the hosted frontend:
 # https://caohuanyun.github.io/sealedcap/frontend/
 ```
 
-Live evidence: `evidence/fhevm-live-20261223.md` and
-`evidence/delegation-live-20261223.md` (BSC testnet tx hashes, gas,
-reconciled allocations 66/33/0, totalRaw=120).
+Live evidence: `evidence/fhevm-live-20261223.md`,
+`evidence/delegation-live-20261223.md` and
+`evidence/escrow-claim-live-20261223.md` (BSC testnet tx hashes, gas,
+reconciled allocations 66/33/0, totalRaw=120, escrow balances).
 
 ## Real vs specified vs not built yet
 
@@ -71,7 +87,13 @@ reconciled allocations 66/33/0, totalRaw=120).
 |---|---|
 | Allocation logic + invariants | Real: `contracts/SealedCap.sol` + `test/SealedCap.ts` mock tests |
 | Contract interface + ACL/state-machine semantics | Implemented: `contracts/SealedCap.sol`, matrix in `docs/ACL-and-threat-model.md` |
-| FHE contract on BSC testnet | **Live full flow done**: sale `0x79a57748efa1d49246f861815da52026f2a7f1a7` — 3 encrypted bids (gasUsed 703,962/688,898/688,910) -> close -> revealTotal (670,421) -> relayer public-decrypt totalRaw=120 -> allocate with checkSignatures (826,324) -> own-decrypt 66/33/0 reconciled (`evidence/fhevm-live-20261223.md`). Template mock tests also pass (full flow + below-minBidders cancel, no reveal). Earlier empty sale `0xc240bd0f16b19ff6ca2df220ab8e1a47e6a2295a` is superseded. **Auditor delegation live done**: sale `0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295` — full flow plus delegateAuditor (gasUsed 91,825) -> auditor delegated-decrypt 66/33/0 -> revokeAuditor (48,909) -> decrypt denied again, reconciled (`evidence/delegation-live-20261223.md`). **Not yet:** escrow/claim, scale gas/HCU benchmarks. |
+| FHE contract on BSC testnet | **Live full flow done**: sale `0x79a57748efa1d49246f861815da52026f2a7f1a7` — 3 encrypted bids (gasUsed 703,962/688,898/688,910) -> close -> revealTotal (670,421) -> relayer public-decrypt totalRaw=120 -> allocate with checkSignatures (826,324) -> own-decrypt 66/33/0 reconciled (`evidence/fhevm-live-20261223.md`). Template mock tests also pass (full flow + below-minBidders cancel, no reveal). Earlier empty sale `0xc240bd0f16b19ff6ca2df220ab8e1a47e6a2295a` is superseded. **Auditor delegation live done**: sale `0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295` — full flow plus delegateAuditor (gasUsed 91,825) -> auditor delegated-decrypt 66/33/0 -> revokeAuditor (48,909) -> decrypt denied again, reconciled (`evidence/delegation-live-20261223.md`). **Escrow/claim live done (minimal loop, not production settlement):**
+sale `0xcd303291c70ab3f8a0db783a6f369a427eeb900e` — 3 bids escrowing 0.005 tBNB each -> allocate 66/33/0 ->
+claim mints 66 + deposit to issuer proceeds -> zero claim refunds deposit
+-> issuer withdraws -> transfer 6 (balances 60/6, supply 66), reconciled
+(`evidence/escrow-claim-live-20261223.md`); cancel-path refund and
+forged/repeat/reentrant cases are local-mock adversarial tests
+(`test/SealedCapEscrow.ts`). **Not yet:** scale gas/HCU benchmarks. |
 | Frontend | **Hosted**: https://caohuanyun.github.io/sealedcap/frontend/ (BSC testnet 97; read-only state without wallet via multi-RPC fallback, wallet bid/lifecycle/decrypt, auditor-delegation panel; default sale `0x4863c410b4e050a4610c22e8d419983929b64155` open until 2027-01-22; see `frontend/README.md` for honest limits) |
 
 The demo's view filtering is plaintext simulation of the ACL matrix, not
@@ -80,7 +102,10 @@ were open (re-bidding = first bid final, desired-amount backing =
 escrow with refund, half-tier floor for tiny amounts, total-public
 scaling via revealed totalRaw + mulDiv, ACL delegation expiry) are
 now decided; the core reveal/allocate flow is built and deployed (see
-table); escrow backing remains specified, not built; delegation is
+table); escrow backing is built as a minimal loop and live-verified
+(flat deposit, claim-mint, zero/cancel refund, issuer proceeds — not
+production settlement: no partial fills or price-proportional payment);
+delegation is
 implemented, adversarially tested locally, and live-verified on BSC
 testnet (grant/decrypt/revoke/denied, see above) — submission copy
 must not claim more than that (expiry/forged-total cases remain

@@ -63,6 +63,15 @@ async function readWithFallback(fn) {
 let signer = null;
 let account = null;
 
+// Escrow reads that legacy (pre-escrow) sales do not implement: one direct
+// attempt on the known-good RPC, null on revert (never fake a value).
+async function readOptional(fn) {
+  try {
+    const c = new ethers.Contract(contractAddr(), SEALEDCAP_ABI, rpcProvider(workingRpc || RPC));
+    return await fn(c);
+  } catch { return null; }
+}
+
 async function refresh() {
   try {
     const [phase, bidderCount, totalRevealed, issuer, supplyCap, tierFullPrice,
@@ -86,6 +95,16 @@ async function refresh() {
       ['aggregate handle (encrypted; issuer-only ACL)', aggregate],
       ['auditorContext (delegation delegator)', auditorContext],
     ];
+    const depositAmount = await readOptional((c) => c.depositAmount());
+    rows.push(['depositAmount (wei escrowed per bid)',
+      depositAmount === null ? 'n/a — legacy pre-escrow sale' : depositAmount]);
+    if (depositAmount !== null) {
+      const [totalSupply, issuerProceeds] = await Promise.all([
+        readOptional((c) => c.totalSupply()), readOptional((c) => c.issuerProceeds()),
+      ]);
+      rows.push(['allocation token totalSupply (claimed so far)', totalSupply]);
+      rows.push(['issuerProceeds (wei, withdrawable)', issuerProceeds]);
+    }
     if (account) rows.push(['my allocation handle', await readWithFallback((c) => c.allocationOf(account))]);
     $('state').querySelector('tbody').innerHTML =
       rows.map(([k, v]) => `<tr><th>${k}</th><td><code>${v}</code></td></tr>`).join('');
@@ -189,8 +208,10 @@ async function bid() {
     const ed = await fhevm.encryptValue({
       value: { type: 'uint64', value: desired }, contractAddress: sale, userAddress: account,
     });
-    log('submitting sealed bid tx…');
-    const tx = await c.submitBid(ep.encryptedValue, ep.inputProof, ed.encryptedValue, ed.inputProof);
+    const depositAmount = (await readOptional((rc) => rc.depositAmount())) ?? 0n;
+    log('submitting sealed bid tx with exact escrow deposit', depositAmount.toString(), 'wei…');
+    const tx = await c.submitBid(ep.encryptedValue, ep.inputProof, ed.encryptedValue, ed.inputProof,
+      { value: depositAmount });
     log('tx', tx.hash, 'waiting…');
     const r = await tx.wait();
     log('bid confirmed, gasUsed=' + r.gasUsed);
@@ -354,3 +375,89 @@ $('auditorDecrypt').onclick = async () => {
 };
 
 refresh();
+
+// --- Escrow / claim panel ----------------------------------------------------
+// Minimal economic loop (not production settlement): bid escrows exactly
+// depositAmount wei. Cancelled => claimRefund. Allocated => claim mints the
+// allocation into the token ledger; deposit goes to issuer proceeds if
+// allocation > 0, else back to the bidder. Claiming is voluntary and is the
+// ONLY step that makes the claimer's OWN allocation publicly decryptable
+// (requestClaimReveal) — price/desired/raw and non-claimers stay sealed.
+async function escrowStatus() {
+  const [depositAmount, totalSupply, issuerProceeds] = await Promise.all([
+    readOptional((c) => c.depositAmount()),
+    readOptional((c) => c.totalSupply()),
+    readOptional((c) => c.issuerProceeds()),
+  ]);
+  if (depositAmount === null) {
+    $('escrowOut').textContent = 'legacy pre-escrow sale: no deposit/claim functions on this contract';
+    return;
+  }
+  let mine = '';
+  if (account) {
+    const [bal, claimed, refundClaimed, revealReq] = await Promise.all([
+      readOptional((c) => c.balanceOf(account)),
+      readOptional((c) => c.claimed(account)),
+      readOptional((c) => c.refundClaimed(account)),
+      readOptional((c) => c.claimRevealRequested(account)),
+    ]);
+    mine = ` | mine: tokenBalance=${bal}, claimed=${claimed}, refundClaimed=${refundClaimed}, claimRevealRequested=${revealReq}`;
+  }
+  $('escrowOut').textContent =
+    `depositAmount=${depositAmount} wei, totalSupply=${totalSupply}, issuerProceeds=${issuerProceeds} wei` + mine;
+  log('escrow status refreshed');
+}
+$('escrowStatus').onclick = async () => {
+  try { await escrowStatus(); } catch (e) { fail('escrow status', e); }
+};
+$('claimReveal').onclick = async () => {
+  try {
+    const c = requireSigner();
+    log('requestClaimReveal: this makes ONLY my own allocation publicly decryptable, irreversibly…');
+    const tx = await c.requestClaimReveal();
+    log('tx', tx.hash, 'waiting…');
+    const r = await tx.wait();
+    log('requestClaimReveal confirmed, gasUsed=' + r.gasUsed);
+    await escrowStatus();
+  } catch (e) { fail('requestClaimReveal', e); }
+};
+$('claim').onclick = async () => {
+  try {
+    const c = requireSigner();
+    const handle = await readWithFallback((rc) => rc.allocationOf(account));
+    const fhevm = await loadFhevm();
+    log('public-decrypting MY allocation only (voluntarily revealed by requestClaimReveal)…');
+    const res = await fhevm.decryptPublicValuesWithSignatures({ encryptedValues: [handle] });
+    const allocationPlain = res.clearValues[0].value;
+    const proof = res.checkSignaturesArgs.decryptionProof;
+    log('my allocation =', allocationPlain.toString(), '— sending claim with KMS proof…');
+    const tx = await c.claim(allocationPlain, proof);
+    log('tx', tx.hash, 'waiting…');
+    const r = await tx.wait();
+    log('claim confirmed, gasUsed=' + r.gasUsed);
+    await escrowStatus();
+    await refresh();
+  } catch (e) { fail('claim', e); }
+};
+$('claimRefund').onclick = async () => {
+  try {
+    const c = requireSigner();
+    log('claimRefund (cancelled sale, full deposit back)…');
+    const tx = await c.claimRefund();
+    log('tx', tx.hash, 'waiting…');
+    const r = await tx.wait();
+    log('claimRefund confirmed, gasUsed=' + r.gasUsed);
+    await escrowStatus();
+  } catch (e) { fail('claimRefund', e); }
+};
+$('withdrawProceeds').onclick = async () => {
+  try {
+    const c = requireSigner();
+    log('withdrawProceeds (issuer only)…');
+    const tx = await c.withdrawProceeds();
+    log('tx', tx.hash, 'waiting…');
+    const r = await tx.wait();
+    log('withdrawProceeds confirmed, gasUsed=' + r.gasUsed);
+    await escrowStatus();
+  } catch (e) { fail('withdrawProceeds', e); }
+};

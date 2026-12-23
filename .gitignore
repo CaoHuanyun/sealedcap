@@ -29,22 +29,3 @@ scripts/.live-state.json
 
 # local delegation-live state: ephemeral bidder/auditor keys, never commit
 scripts/.delegation-live-state.json
-# SealedCap public repo — root .gitignore (exported as .gitignore.sealedcap-root;
-# merge into repo root .gitignore at publish time, alongside template's own)
-node_modules/
-artifacts/
-cache/
-coverage/
-dist/
-fhevmTemp/
-__pycache__/
-*.env
-.env*
-!.env.example
-*.log
-.DS_Store
-# local live-ops state: ephemeral testnet bidder keys / local absolute paths — never ship
-.live-state.json
-scripts/.live-state.json
-scripts/live-flow.mjs
-scripts/live-decrypt-resume.mjs

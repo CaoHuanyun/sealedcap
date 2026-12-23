@@ -45,6 +45,22 @@ contract SealedCapAuditorContext is ZamaMultiChainConfig {
 /// revocable user-decryption delegation (see SealedCapAuditorContext);
 /// personal handles are never FHE.allow-ed to the issuer or the auditor
 /// directly, so neither can decrypt them outside an active delegation.
+/// @notice Minimal economic loop (escrow/claim, NOT production-grade): each
+/// bid escrows exactly `depositAmount` wei (0 = legacy no-deposit sale).
+/// Cancelled => claimRefund() returns the full deposit. Allocated => a
+/// bidder may claim(): claiming is VOLUNTARY and the ONLY step that makes
+/// the claimer's OWN allocation publicly decryptable (requestClaimReveal),
+/// because the contract must verify the plaintext allocation against the
+/// KMS signatures (FHE.checkSignatures) before minting. Price/desired/raw
+/// and every non-claiming bidder's allocation stay sealed; a claimer
+/// publicly reveals only their own allocation, by their own choice, and
+/// that reveal is irreversible. On claim the allocation is minted into a
+/// minimal token ledger (balanceOf/transfer/totalSupply; not a full
+/// ERC20 — no approve/transferFrom), the deposit goes to the issuer's
+/// withdrawable proceeds if allocation > 0, and is refunded to the bidder
+/// if allocation == 0. No partial fills, no price-proportional payment,
+/// no claim deadline: this is a minimal closed loop for the demo sale,
+/// not a production token-sale settlement.
 contract SealedCap is ZamaMultiChainConfig {
     enum Phase { Bidding, Closed, Allocated, Cancelled }
 
@@ -57,6 +73,8 @@ contract SealedCap is ZamaMultiChainConfig {
     uint64 public immutable tierHalfPrice;
     uint64 public immutable biddingDeadline;
     uint64 public immutable minBidders;
+    /// @notice Exact wei escrowed per bid (0 = legacy no-deposit sale).
+    uint256 public immutable depositAmount;
     /// @notice Per-sale delegation delegator (see SealedCapAuditorContext).
     SealedCapAuditorContext public immutable auditorContext;
     Phase public phase;
@@ -71,26 +89,56 @@ contract SealedCap is ZamaMultiChainConfig {
     /// for cheap state readback; the ACL entry is authoritative and is
     /// exposed via auditorDelegationExpiry().
     mapping(address => uint64) public auditorExpiry;
+    /// @notice Claim state per bidder (Allocated phase, one claim ever).
+    mapping(address => bool) public claimed;
+    /// @notice Refund state per bidder (Cancelled phase, one refund ever).
+    mapping(address => bool) public refundClaimed;
+    /// @notice Whether the bidder voluntarily made their OWN allocation
+    /// publicly decryptable to claim (see requestClaimReveal).
+    mapping(address => bool) public claimRevealRequested;
+    /// @notice Deposits of allocation>0 claimers, withdrawable by issuer.
+    uint256 public issuerProceeds;
+    // Minimal allocation-token ledger (not a full ERC20: no allowances).
+    string public constant name = "SealedCap Allocation";
+    string public constant symbol = "SCAP";
+    uint8 public constant decimals = 0;
+    uint256 public totalSupply;
+    mapping(address => uint256) public balanceOf;
+    bool private locked;
 
-    event BidSubmitted(address indexed bidder);
+    event BidSubmitted(address indexed bidder, uint256 deposit);
+    event ClaimRevealRequested(address indexed bidder);
+    event Claimed(address indexed bidder, uint64 allocation, uint256 depositToIssuer, uint256 depositRefunded);
+    event RefundClaimed(address indexed bidder, uint256 amount);
+    event ProceedsWithdrawn(address indexed issuer, uint256 amount);
+    event Transfer(address indexed from, address indexed to, uint256 value);
     event TotalRawRevealed(uint64 totalPlain);
     event Allocated();
     event Cancelled();
     event AuditorDelegated(address indexed auditor, uint64 expiry);
     event AuditorRevoked(address indexed auditor);
 
-    constructor(uint64 cap_, uint64 full_, uint64 half_, uint64 deadline_, uint64 minBidders_) {
+    modifier nonReentrant() {
+        require(!locked, "reentrant");
+        locked = true;
+        _;
+        locked = false;
+    }
+
+    constructor(uint64 cap_, uint64 full_, uint64 half_, uint64 deadline_, uint64 minBidders_, uint256 depositAmount_) {
         require(half_ > 0 && half_ < full_, "tiers");
         require(deadline_ > block.timestamp, "deadline");
         require(minBidders_ >= 1, "minBidders");
         issuer = msg.sender;
         supplyCap = cap_; tierFullPrice = full_; tierHalfPrice = half_;
         biddingDeadline = deadline_; minBidders = minBidders_;
+        depositAmount = depositAmount_;
         phase = Phase.Bidding;
         auditorContext = new SealedCapAuditorContext();
     }
 
-    function submitBid(externalEuint64 encPrice, bytes calldata proofPrice, externalEuint64 encDesired, bytes calldata proofDesired) external {
+    function submitBid(externalEuint64 encPrice, bytes calldata proofPrice, externalEuint64 encDesired, bytes calldata proofDesired) external payable {
+        require(msg.value == depositAmount, "deposit");
         require(phase == Phase.Bidding && block.timestamp < biddingDeadline, "closed");
         require(msg.sender != issuer, "issuer cannot bid");
         require(!bids[msg.sender].exists, "first bid is final");
@@ -105,7 +153,7 @@ contract SealedCap is ZamaMultiChainConfig {
         // delegation tuple to decrypt (see delegateAuditor).
         FHE.allow(price, address(auditorContext));
         FHE.allow(desired, address(auditorContext));
-        emit BidSubmitted(msg.sender);
+        emit BidSubmitted(msg.sender, msg.value);
     }
 
     function closeBidding() external {
@@ -154,6 +202,91 @@ contract SealedCap is ZamaMultiChainConfig {
         FHE.allow(agg, address(auditorContext));
         phase = Phase.Allocated;
         emit Allocated();
+    }
+
+    /// @notice Voluntarily make ONLY your own allocation publicly
+    /// decryptable so you can claim. Irreversible: after this, anyone can
+    /// public-decrypt your allocation (price/desired/raw and other
+    /// bidders stay sealed). Required before claim(); never required to
+    /// keep your allocation sealed — unclaimed allocations stay sealed
+    /// and their deposit stays escrowed.
+    function requestClaimReveal() external {
+        require(phase == Phase.Allocated, "not allocated");
+        require(bids[msg.sender].exists, "not a bidder");
+        require(!claimed[msg.sender], "already claimed");
+        require(!claimRevealRequested[msg.sender], "reveal already requested");
+        claimRevealRequested[msg.sender] = true;
+        FHE.makePubliclyDecryptable(bids[msg.sender].allocation);
+        emit ClaimRevealRequested(msg.sender);
+    }
+
+    /// @notice Claim your allocation: the KMS signatures must prove
+    /// `allocationPlain` is the public decryption of YOUR allocation
+    /// handle (forged values / other bidders' proofs revert in
+    /// checkSignatures). Mints allocation units to your token balance;
+    /// deposit goes to issuer proceeds if allocation > 0, else refunded.
+    function claim(uint64 allocationPlain, bytes calldata signatures) external nonReentrant {
+        require(phase == Phase.Allocated, "not allocated");
+        require(bids[msg.sender].exists, "not a bidder");
+        require(!claimed[msg.sender], "already claimed");
+        require(claimRevealRequested[msg.sender], "reveal first");
+        bytes32[] memory handles = new bytes32[](1);
+        handles[0] = euint64.unwrap(bids[msg.sender].allocation);
+        FHE.checkSignatures(handles, abi.encode(allocationPlain), signatures);
+        // Effects before any external call (CEI + reentrancy guard).
+        claimed[msg.sender] = true;
+        uint256 toIssuer = 0;
+        uint256 refunded = 0;
+        if (allocationPlain > 0) {
+            balanceOf[msg.sender] += allocationPlain;
+            totalSupply += allocationPlain;
+            emit Transfer(address(0), msg.sender, allocationPlain);
+            toIssuer = depositAmount;
+            issuerProceeds += depositAmount;
+        } else {
+            refunded = depositAmount;
+        }
+        emit Claimed(msg.sender, allocationPlain, toIssuer, refunded);
+        if (refunded > 0) {
+            (bool ok, ) = msg.sender.call{value: refunded}("");
+            require(ok, "refund failed");
+        }
+    }
+
+    /// @notice Cancelled sale (below minBidders, nothing revealed):
+    /// full deposit back, once per bidder.
+    function claimRefund() external nonReentrant {
+        require(phase == Phase.Cancelled, "not cancelled");
+        require(bids[msg.sender].exists, "not a bidder");
+        require(!refundClaimed[msg.sender], "already refunded");
+        refundClaimed[msg.sender] = true;
+        emit RefundClaimed(msg.sender, depositAmount);
+        if (depositAmount > 0) {
+            (bool ok, ) = msg.sender.call{value: depositAmount}("");
+            require(ok, "refund failed");
+        }
+    }
+
+    /// @notice Issuer withdraws deposits accrued from allocation>0
+    /// claimers. Unclaimed deposits stay escrowed in the sale.
+    function withdrawProceeds() external nonReentrant {
+        require(msg.sender == issuer, "only issuer");
+        uint256 amount = issuerProceeds;
+        require(amount > 0, "no proceeds");
+        issuerProceeds = 0;
+        emit ProceedsWithdrawn(issuer, amount);
+        (bool ok, ) = issuer.call{value: amount}("");
+        require(ok, "withdraw failed");
+    }
+
+    /// @notice Minimal token transfer (no allowances in this ledger).
+    function transfer(address to, uint256 value) external returns (bool) {
+        require(to != address(0), "zero address");
+        require(balanceOf[msg.sender] >= value, "insufficient balance");
+        balanceOf[msg.sender] -= value;
+        balanceOf[to] += value;
+        emit Transfer(msg.sender, to, value);
+        return true;
     }
 
     /// @notice Grant `auditor` time-boxed delegated user decryption of this

@@ -11,7 +11,7 @@ void describe('SealedCap total-public individual-sealed', async function () {
   void it('full flow: tier, reveal total, mulDiv allocate, ACL decrypt own', async function () {
     const now = Number((await publicClient.getBlock()).timestamp);
     // cap 100, full>=10, half>=5, deadline +60s, minBidders 3
-    const sale = await viem.deployContract('SealedCap', [100n, 10n, 5n, BigInt(now + 60), 3n]);
+    const sale = await viem.deployContract('SealedCap', [100n, 10n, 5n, BigInt(now + 60), 3n, 0n]);
     const bids: Array<[any, bigint, bigint]> = [
       [a, 12n, 80n], // full -> raw 80
       [b, 7n, 80n],  // half -> raw 40
@@ -50,7 +50,7 @@ void describe('SealedCap total-public individual-sealed', async function () {
 
   void it('below minBidders cancels with no reveal', async function () {
     const now = Number((await publicClient.getBlock()).timestamp);
-    const sale = await viem.deployContract('SealedCap', [100n, 10n, 5n, BigInt(now + 60), 3n]);
+    const sale = await viem.deployContract('SealedCap', [100n, 10n, 5n, BigInt(now + 60), 3n, 0n]);
     const ep = await fhevm.helpers.encryptUint64({ value: 12n, contractAddress: sale.address, userAddress: a.account.address });
     const ed = await fhevm.helpers.encryptUint64({ value: 80n, contractAddress: sale.address, userAddress: a.account.address });
     await sale.write.submitBid([ep.externalEuint64, ep.inputProof, ed.externalEuint64, ed.inputProof], { account: a.account });

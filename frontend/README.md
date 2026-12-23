@@ -32,6 +32,14 @@ Any static host works the same way (the folder is self-contained apart from CDN 
   public-decrypt total + `allocate(totalPlain, kmsProof)`.
 - Decrypt my own allocation (legacy permit, EIP-712 signed by the wallet);
   issuer-only aggregate decrypt (ACL-enforced on chain).
+- Escrow/claim panel (minimal economic loop, not production settlement):
+  bid escrows exactly `depositAmount` wei (read from the sale; legacy
+  pre-escrow sales report n/a and bid with 0 value). After allocation,
+  `requestClaimReveal` voluntarily makes only your own allocation publicly
+  decryptable, then `claim(allocationPlain, kmsProof)` mints it into the
+  token ledger (`balanceOf`/`transfer`); deposit goes to issuer proceeds
+  if allocation > 0, back to the bidder if zero. Cancelled sale:
+  `claimRefund` returns the full deposit. Issuer: `withdrawProceeds`.
 - Auditor delegation panel: check status (read-only), issuer
   `delegateAuditor`/`revokeAuditor`, and auditor delegated-decrypt of a
   bidder's allocation (permit names the per-sale `auditorContext` as
@@ -41,7 +49,9 @@ Any static host works the same way (the folder is self-contained apart from CDN 
   2027-01-22T04:15:51Z — judges can bid for real). Completed live sales
   `0x79a57748efa1d49246f861815da52026f2a7f1a7` (full flow) and
   `0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295` (delegation live) can be
-  pasted in to inspect final state.
+  pasted in to inspect final state. The default open sale predates the
+  escrow/claim contract (no deposit); escrow sales are created with a
+  non-zero `depositAmount` constructor argument.
 
 ## SDK integration point (honest status)
 

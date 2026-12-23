@@ -34,7 +34,10 @@
   you can decrypt your own allocation. After bidding closes, <em>only the aggregate
   total</em> (<code>totalRaw</code>) is publicly decrypted so allocation can scale
   pro-rata; no individual bid is ever revealed. If fewer than <code>minBidders</code>
-  bid, the sale cancels and nothing is revealed.
+  bid, the sale cancels and nothing is revealed. Claiming your allocation is
+  voluntary and is the only step that makes <em>your own</em> allocation
+  publicly decryptable (so the contract can verify it before minting);
+  price/desired and non-claimers stay sealed.
 </div>
 
 <section>
@@ -61,7 +64,10 @@
   <h2>3. Place a sealed bid</h2>
   <p>Price ≥ full tier counts at 100% of desired; ≥ half tier at 50%; below half counts 0.
      <strong>First bid is final</strong> (one bid per address, no edits). The issuer cannot bid.
-     Both values are encrypted in your browser via the Zama relayer SDK before submission.</p>
+     Both values are encrypted in your browser via the Zama relayer SDK before submission.
+     The bid escrows exactly the sale's <code>depositAmount</code> wei (shown in the
+     state table; 0 on legacy sales) — refunded in full if the sale cancels or your
+     allocation is zero, paid to the issuer if you claim a positive allocation.</p>
   <label>Price (uint64) <input id="price" type="number" min="0" step="1" placeholder="e.g. 12"></label>
   <label>Desired amount (uint64) <input id="desired" type="number" min="0" step="1" placeholder="e.g. 80"></label>
   <button id="bid">Encrypt &amp; submit bid</button>
@@ -106,6 +112,26 @@
   <label>Bidder to audit <input id="auditBidder" placeholder="0x… bidder address" spellcheck="false"></label>
   <button id="auditorDecrypt">Decrypt bidder allocation as auditor (delegated permit)</button>
   <p id="auditOut"></p>
+</section>
+
+<section>
+  <h2>8. Escrow / claim (minimal economic loop)</h2>
+  <p>After allocation: <strong>requestClaimReveal</strong> voluntarily makes only
+     <em>your own</em> allocation publicly decryptable (irreversible; price/desired/raw
+     and other bidders stay sealed), then <strong>claim</strong> verifies it on chain
+     (KMS signatures) and mints it into the allocation-token ledger
+     (<code>balanceOf</code>/<code>transfer</code>). Your deposit goes to the issuer's
+     proceeds if your allocation is positive and back to you if it is zero. If the
+     sale cancelled (below minBidders), <strong>claimRefund</strong> returns the full
+     deposit. The issuer collects accrued deposits with
+     <strong>withdrawProceeds</strong>. Minimal loop, not production settlement:
+     no partial fills or price-proportional payment.</p>
+  <button id="escrowStatus">Escrow status (read-only)</button>
+  <button id="claimReveal">requestClaimReveal (reveal only my allocation)</button>
+  <button id="claim">Public-decrypt my allocation &amp; claim</button>
+  <button id="claimRefund">claimRefund (cancelled sale)</button>
+  <button id="withdrawProceeds">withdrawProceeds (issuer only)</button>
+  <p id="escrowOut"></p>
 </section>
 
 <h2>Log</h2>
