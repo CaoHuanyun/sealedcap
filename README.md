@@ -21,7 +21,7 @@ The hosted page defaults to the judge sale
 minBidders; the seed bid values are undisclosed random values —
 plaintext is not published anywhere, only a salted SHA-256 commitment
 in `evidence/judge-sale-20261223.md` — so the revealed aggregate
-cannot be decomposed into a judge's individual bid) so judges can
+cannot be decomposed by the public or other bidders into a judge's individual bid — honest exception: the issuer who placed the seed bids knows their plaintext, so against the issuer the aggregate only bounds a judge's raw weight; production sales should use third-party/multi-party seeding or no issuer seeds, see Limitations) so judges can
 place a real sealed bid; read-only state needs no wallet. It also has an
 auditor-delegation panel (grant/revoke/status/delegated decrypt).
 Escrow/claim (minimal economic loop) has also run live on BSC testnet:
@@ -40,6 +40,13 @@ Scale: sales are hard-capped at MAX_BIDDERS=200 with batched
 reveal (10/tx) / allocate (5/tx); 50-bidder mock benchmark measured
 (`evidence/scale-benchmark-20261223.md`, `test/SealedCapScale.ts`).
 Not yet: mainnet deployment, security audit, production settlement.
+
+## Judge path (30 seconds)
+
+1. **Problem**: visible bids leak intent (front-running, copy-trading, issuer discrimination); SealedCap keeps price/desired/allocation FHE-sealed and reveals only the aggregate `totalRaw`.
+2. **Live proof (BSC testnet, reconciled)**: full flow 66/33/0 (`evidence/fhevm-live-20261223.md`) · auditor delegation denied→66/33/0→denied (`evidence/delegation-live-20261223.md`) · escrow/claim mint 66 + zero refund + issuer withdraw (`evidence/escrow-claim-live-20261223.md`).
+3. **Try it**: hosted demo https://caohuanyun.github.io/sealedcap/frontend/ (read-only state, no wallet) — or replay a completed sale end-state in one click: [full flow](https://caohuanyun.github.io/sealedcap/frontend/?sale=0x79a57748efa1d49246f861815da52026f2a7f1a7) · [delegation](https://caohuanyun.github.io/sealedcap/frontend/?sale=0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295) · [escrow/claim](https://caohuanyun.github.io/sealedcap/frontend/?sale=0xcd303291c70ab3f8a0db783a6f369a427eeb900e). The default judge sale stays open for a real sealed bid until 2027-01-19; its close/reveal/allocate end-state is exactly what the three completed sales already show.
+4. **Video (180s)**: https://youtu.be/baID6svhgC4 · **Tests**: `npm test` (18 mock tests incl. 50-bidder scale).
 
 ## The problem
 
@@ -74,6 +81,18 @@ allocation publicly decryptable (so the contract can verify it against KMS
 signatures before minting); price/desired/raw and non-claimers stay sealed.
 Address/timing metadata is public — we do not claim metadata privacy.
 See `docs/ACL-and-threat-model.md` for the full matrix and threat model.
+
+
+## Worked example (the live numbers)
+
+Cap 100, tiers 10/5, three sealed bids -> revealed `totalRaw=120` (oversubscribed), allocations **66/33/0** (sum 99, flooring leftover 1 reported, never reassigned). Reading it: a full-tier bid counted 100% of desired, a half-tier bid 50%, a below-half bid 0; pro-rata scaling `mulDiv(raw, cap, totalRaw)` then applied to everyone equally. Nobody — public, issuer or other bidders — learns any individual price/desired from this; each bidder user-decrypts only their own allocation, and claiming is the only voluntary self-reveal. Full tx/gas reconciliation: `evidence/fhevm-live-20261223.md`.
+
+| Viewer | Sees | Never sees |
+|---|---|---|
+| Public | stage, params, bidder count, `totalRaw` after close | any price/desired/allocation |
+| Bidder | own allocation (user-decrypt) | others' bids/allocations |
+| Issuer | allocated aggregate only (+ seed plaintext it placed itself) | individual price/desired/allocation |
+| Auditor | full auditable handles, only under time-boxed revocable post-close delegation | anything before grant / after revoke / during bidding |
 
 ## Architecture / ACL at a glance
 
@@ -132,3 +151,20 @@ implemented, adversarially tested locally, and live-verified on BSC
 testnet (grant/decrypt/revoke/denied, see above) — submission copy
 must not claim more than that (expiry/forged-total cases remain
 local-mock evidence, not live).
+
+## Scale projection & cost model (measured inputs, labelled extrapolation)
+
+| Bidders | Bids | Reveal batches (10/tx) | Allocate batches (5/tx) | Basis |
+|---|---|---|---|---|
+| 3 | 3 live | 1 | 1 | live BSC testnet, totalRaw=120, 66/33/0 |
+| 50 | 50 mock | 5 (~4.9M gas/batch mock) | 10 (~1.5M gas/batch mock) | `evidence/scale-benchmark-20261223.md` |
+| 200 (MAX_BIDDERS) | 200 | 20 | 40 | arithmetic from batch sizes; **not live-verified** |
+
+Per-bidder cost is O(1) tx; lifecycle cost is O(n/batch) permissionless txs anyone may trigger. No 50/200-bidder live run and no mainnet cost claim — mock HCU limits may differ live.
+
+## Limitations & production v2 (honest)
+
+- **Issuer-seed exception**: seed plaintext is known to the issuer who placed it; the public/other bidders cannot decompose `totalRaw`, the issuer can bound (not read) a judge's raw. V2: third-party or multi-party seeding, or unseeded sales relying on minBidders.
+- **No claim deadline** in this build: unclaimed deposits stay escrowed (shown live). V2: claim window + sweep-to-issuer/treasury after deadline, disclosed pre-bid.
+- Flat deposit (not desired-proportional), full/half/zero tiers (no price discovery/partial fills), first bid final, allocation-token ledger is minimal (not full ERC-20 settlement), no mainnet deployment, no security audit, contract 24,494 B leaves ~82 B under EIP-170 so v2 needs size work (libraries/externalising) before new features.
+- Depends on Zama relayer/KMS availability; frontend SDK loads from esm.sh CDN (read-only state still works via RPC if the SDK CDN fails; bidding needs the SDK).

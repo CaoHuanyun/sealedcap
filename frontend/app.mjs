@@ -6,6 +6,7 @@
 // loudly with the load error — nothing is faked or sent in plaintext.
 import { ethers } from 'ethers';
 import { SEALEDCAP_ABI } from './abi.mjs';
+import { parseUint64 } from './validate.mjs';
 
 const CHAIN_ID = 97;
 const CHAIN_HEX = '0x61';
@@ -203,9 +204,9 @@ function loadFhevm() {
 async function bid() {
   try {
     const c = requireSigner();
-    const price = BigInt($('price').value);
-    const desired = BigInt($('desired').value);
-    if (price < 0n || desired <= 0n) throw new Error('price >= 0 and desired > 0 required');
+    const price = parseUint64($('price').value, 'price');
+    const desired = parseUint64($('desired').value, 'desired');
+    if (desired <= 0n) throw new Error('desired > 0 required');
     const fhevm = await loadFhevm();
     const sale = contractAddr();
     log('encrypting price/desired in browser…');

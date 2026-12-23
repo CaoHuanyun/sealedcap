@@ -5,15 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SealedCap — sealed-bid allocation (BSC testnet)</title>
 <style>
-  body{font-family:system-ui,sans-serif;max-width:880px;margin:2rem auto;padding:0 1rem;line-height:1.5}
-  section{border:1px solid #ccc;border-radius:8px;padding:1rem;margin:1rem 0}
+  body{font-family:system-ui,sans-serif;max-width:880px;margin:2rem auto;padding:0 1rem;line-height:1.5;background:#0b1020;color:#e8ecf4}h1{margin-bottom:.2rem}h2{margin-top:.2rem}a{color:#8ab4ff}.role{display:inline-block;font-size:.75rem;border:1px solid #5b6b8c;border-radius:999px;padding:.05rem .55rem;margin-left:.5rem;color:#b9c6e2;vertical-align:middle}
+  section{border:1px solid #2a3552;background:#121a30;border-radius:12px;padding:1rem;margin:1rem 0}
   label{display:block;margin:.4rem 0} input{padding:.35rem;width:min(34rem,90%)}
   button{padding:.45rem .9rem;margin:.25rem .25rem .25rem 0;cursor:pointer}
   button:disabled{cursor:not-allowed;opacity:.5}
-  table{border-collapse:collapse} td,th{border:1px solid #ddd;padding:.3rem .6rem;text-align:left}
+  table{border-collapse:collapse} td,th{border:1px solid #2a3552;padding:.3rem .6rem;text-align:left}
   code{word-break:break-all} #log{background:#111;color:#ddd;padding:.8rem;border-radius:8px;
     white-space:pre-wrap;max-height:16rem;overflow:auto;font-size:.85rem}
-  .warn{background:#fff8e1;border:1px solid #e0c36a;border-radius:8px;padding:.6rem .9rem}
+  .warn{background:#2a2410;color:#f3e5b8;border:1px solid #e0c36a;border-radius:8px;padding:.6rem .9rem}
 </style>
 <script type="importmap">
 {
@@ -50,13 +50,23 @@
      tiers 10/5, minBidders 3, escrow deposit 0.001 tBNB auto-attached,
      seeded with 5 encrypted bids whose values are undisclosed random
      values, never published, so the revealed aggregate cannot be
-     decomposed into your individual bid) so you can place a real sealed bid and,
+     decomposed by the public or other bidders into your individual bid — honest exception: the issuer who placed the seeds knows their plaintext and can bound your raw weight from the aggregate; production sales should use third-party seeding) so you can place a real sealed bid and,
      after the deadline, close/reveal/allocate/claim. Completed live sales:
      <code>0x79a57748efa1d49246f861815da52026f2a7f1a7</code> (full flow, 66/33/0),
      <code>0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295</code> (auditor delegation) and
      <code>0xcd303291c70ab3f8a0db783a6f369a427eeb900e</code> (escrow/claim) —
      paste any address above to inspect its final state. Need tBNB?
      BSC testnet faucet: <code>testnet.bnbchain.org/faucet-smart</code>.</p>
+    <p><strong>Replay a completed sale (read-only, no wallet):</strong>
+     <button class="replay" data-sale="0x79a57748efa1d49246f861815da52026f2a7f1a7">Full flow 66/33/0</button>
+     <button class="replay" data-sale="0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295">Auditor delegation</button>
+     <button class="replay" data-sale="0xcd303291c70ab3f8a0db783a6f369a427eeb900e">Escrow / claim</button>
+     <button class="replay" data-sale="0xf4f84b5e77450a6e7bb352241d0caf08104810a3">Judge sale (open)</button></p>
+  <p><strong>Judge path:</strong> 1) replay a completed sale above to see the end-state ·
+     2) connect a BSC-testnet wallet · 3) place one sealed bid on the judge sale
+     (example below) · 4) after its deadline anyone can close/reveal/allocate, then
+     only you can decrypt your allocation. Sections 6–7 are issuer/auditor only;
+     bidders need 1–5 and 8.</p>
   <table id="state"><tbody><tr><td>loading…</td></tr></tbody></table>
 </section>
 
@@ -67,7 +77,7 @@
 </section>
 
 <section>
-  <h2>3. Place a sealed bid</h2>
+  <h2>3. Place a sealed bid<span class="role">bidder</span></h2>
   <p>Price ≥ full tier counts at 100% of desired; ≥ half tier at 50%; below half counts 0.
      <strong>First bid is final</strong> (one bid per address, no edits). The issuer cannot bid.
      Both values are encrypted in your browser via the Zama relayer SDK before submission.
@@ -76,7 +86,9 @@
      allocation is zero, paid to the issuer if you claim a positive allocation.</p>
   <label>Price (uint64) <input id="price" type="number" min="0" step="1" placeholder="e.g. 12"></label>
   <label>Desired amount (uint64) <input id="desired" type="number" min="0" step="1" placeholder="e.g. 80"></label>
+  <button id="example" type="button">Fill example (price 12 = full tier, desired 80)</button>
   <button id="bid">Encrypt &amp; submit bid</button>
+  <p>Worked example: cap 100, tiers 10/5 — price 12 counts raw 80, price 7 counts raw 40, price 3 counts 0; allocations then scale pro-rata if totalRaw exceeds cap. Units are abstract allocation units, not currency.</p>
 </section>
 
 <section>
@@ -94,14 +106,14 @@
 </section>
 
 <section>
-  <h2>6. Issuer aggregate view</h2>
+  <h2>6. Issuer aggregate view<span class="role">issuer only</span></h2>
   <p>The encrypted <code>aggregate</code> (sum of allocations) is ACL-granted to the issuer only.</p>
   <button id="agg">Decrypt aggregate (issuer wallet only)</button>
   <p id="aggOut"></p>
 </section>
 
 <section>
-  <h2>7. Auditor delegation (time-boxed, revocable)</h2>
+  <h2>7. Auditor delegation (time-boxed, revocable)<span class="role">issuer / auditor</span></h2>
   <p>After bidding closes, the issuer can grant an auditor delegated decryption of
      this sale's auditable handles (price/desired/raw/allocation/aggregate) for a
      limited time, then revoke it. Delegation is impossible while bidding is open
@@ -142,6 +154,19 @@
 
 <h2>Log</h2>
 <div id="log"></div>
+<script>
+(function(){var q=new URLSearchParams(location.search).get('sale');
+ if(q&&/^0x[0-9a-fA-F]{40}$/.test(q))document.getElementById('contract').value=q;
+ document.querySelectorAll('.replay').forEach(function(b){b.addEventListener('click',function(){
+   document.getElementById('contract').value=b.dataset.sale;
+   document.getElementById('refresh').click();});});
+ var ex=document.getElementById('example');
+ if(ex)ex.addEventListener('click',function(){document.getElementById('price').value=12;
+   document.getElementById('desired').value=80;});
+ setTimeout(function(){var l=document.getElementById('log');
+   if(l&&!l.textContent.trim())l.textContent='Note: app module/SDK (esm.sh CDN) has not loaded yet — read-only replay needs it too; check connection and reload. Bidding requires the Zama SDK; no local bundle fallback in this build.';},8000);
+})();
+</script>
 <script type="module" src="./app.mjs"></script>
 </body>
 </html>

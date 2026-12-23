@@ -56,8 +56,11 @@ Any static host works the same way (the folder is self-contained apart from CDN 
   seed values are undisclosed random values: plaintext is published
   nowhere (only a salted SHA-256 commitment, see
   `evidence/judge-sale-20261223.md` in the project repo), so after
-  close the revealed `totalRaw` cannot be decomposed by subtracting
-  known seeds to infer a judge's bid. After the
+  close the revealed `totalRaw` cannot be decomposed by the public or
+  other bidders by subtracting known seeds to infer a judge's bid —
+  honest exception: the issuer who placed the seeds knows their
+  plaintext and can bound a judge's raw weight from the aggregate;
+  production sales should use third-party/multi-party seeding. After the
   2027-01-19 deadline anyone can close/reveal/allocate and bidders claim.
   Completed live sales `0x79a57748efa1d49246f861815da52026f2a7f1a7` (full
   flow), `0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295` (delegation) and
@@ -87,3 +90,5 @@ node --check frontend/app.mjs
 node frontend/check-abi.mjs    # frontend ABI === compiled artifact ABI
 node frontend/read-state.mjs   # read-only live state of the default contract
 ```
+
+Replay a completed sale: open `index.html?sale=0x79a57748efa1d49246f861815da52026f2a7f1a7` (full flow), `?sale=0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295` (delegation) or `?sale=0xcd303291c70ab3f8a0db783a6f369a427eeb900e` (escrow/claim) — the page pre-fills that sale and loads its final state read-only.
