@@ -1,7 +1,9 @@
 # SealedCap — sealed-bid allocation with tiered caps (BNB Privacy Hackathon, Zama track)
 
-Status: **registered on HackQuest (project SealedCap created, unfinished),
-not submitted. The full flow has run live on BSC testnet (chain 97)**:
+Status: **registered on HackQuest, submission-ready** (final HackQuest
+submission is filed by the owner; this line is synced to the submitted
+state immediately after filing — until then it does not claim submitted).
+The full flow has run live on BSC testnet (chain 97)**:
 sale `0x79a57748efa1d49246f861815da52026f2a7f1a7` received 3 real
 encrypted bids via the relayer SDK, closed, publicly decrypted only
 `totalRaw=120`, allocated with on-chain signature verification, and
@@ -45,14 +47,21 @@ Not yet: mainnet deployment, security audit, production settlement.
 
 1. **Problem**: visible bids leak intent (front-running, copy-trading, issuer discrimination); SealedCap keeps price/desired/allocation FHE-sealed and reveals only the aggregate `totalRaw`.
 2. **Live proof (BSC testnet, reconciled)**: full flow 66/33/0 (`evidence/fhevm-live-20261223.md`) · auditor delegation denied→66/33/0→denied (`evidence/delegation-live-20261223.md`) · escrow/claim mint 66 + zero refund + issuer withdraw (`evidence/escrow-claim-live-20261223.md`).
-3. **Try it**: hosted demo https://caohuanyun.github.io/sealedcap/frontend/ (read-only state, no wallet) — or replay a completed sale end-state in one click: [full flow](https://caohuanyun.github.io/sealedcap/frontend/?sale=0x79a57748efa1d49246f861815da52026f2a7f1a7) · [delegation](https://caohuanyun.github.io/sealedcap/frontend/?sale=0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295) · [escrow/claim](https://caohuanyun.github.io/sealedcap/frontend/?sale=0xcd303291c70ab3f8a0db783a6f369a427eeb900e). **Judge-sale timeline (explicit):** bidding on the default judge sale closes
+3. **Try it**: hosted demo https://caohuanyun.github.io/sealedcap/frontend/ (read-only state, no wallet) — or inspect a completed sale's final state in one click (replay loads the on-chain state table; individual allocations stay sealed on the read-only page, so the reconciled end-state numbers are listed statically in the table under this judge path): [full flow](https://caohuanyun.github.io/sealedcap/frontend/?sale=0x79a57748efa1d49246f861815da52026f2a7f1a7) · [delegation](https://caohuanyun.github.io/sealedcap/frontend/?sale=0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295) · [escrow/claim](https://caohuanyun.github.io/sealedcap/frontend/?sale=0xcd303291c70ab3f8a0db783a6f369a427eeb900e). **Judge-sale timeline (explicit):** bidding on the default judge sale closes
 **2027-01-19T12:00:00Z** — after the hackathon submission deadline — so during
 judging you can place a real sealed bid, but that sale's own
 close→reveal→allocate→claim sequence only runs after 2027-01-19 (anyone may
-trigger it then). **The default way to see the end-state during judging is
-the one-click replay of the three completed sales above** (full flow,
-delegation, escrow/claim), which already show exactly that sequence
-reconciled on chain.
+trigger it then). **The default way to inspect the final state during
+judging is the one-click replay of the three completed sales above** (full
+flow, delegation, escrow/claim) plus this static end-state table (the
+read-only page cannot decrypt sealed allocations, so the numbers are
+stated here and reconciled in the evidence files):
+
+| Completed sale (BSC testnet) | End-state numbers (reconciled) | Explorer |
+|---|---|---|
+| Full flow `0x79a57748efa1d49246f861815da52026f2a7f1a7` | 3 bids → `totalRaw=120` publicly decrypted → allocations **66/33/0** (sum 99, leftover 1) | https://testnet.bscscan.com/address/0x79a57748efa1d49246f861815da52026f2a7f1a7 |
+| Auditor delegation `0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295` | `totalRaw=120` → **66/33/0**; auditor decrypt denied before grant, decrypted 66/33/0 under grant, denied after revoke | https://testnet.bscscan.com/address/0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295 |
+| Escrow/claim `0xcd303291c70ab3f8a0db783a6f369a427eeb900e` | `totalRaw=120` → **66/33/0**; claim minted **66** + 0.005 tBNB deposit to issuer proceeds (withdrawn), zero-allocation claim refunded 0.005 tBNB in full, unclaimed deposit stays escrowed | https://testnet.bscscan.com/address/0xcd303291c70ab3f8a0db783a6f369a427eeb900e |
 4. **Video (180s)**: https://youtu.be/baID6svhgC4 · **Tests**: `npm test` (18 mock tests incl. 50-bidder scale).
 
 ## The problem
@@ -101,6 +110,15 @@ Cap 100, tiers 10/5, three sealed bids -> revealed `totalRaw=120` (oversubscribe
 | Issuer | allocated aggregate only (+ seed plaintext it placed itself) | individual price/desired/allocation |
 | Auditor | full auditable handles, only under time-boxed revocable post-close delegation | anything before grant / after revoke / during bidding |
 
+**Residual risk next to this matrix (read before trusting it):** the
+contract only blocks delegating to the issuer's own address. A dishonest
+issuer could, after close, delegate to a second address it controls
+(a sockpuppet auditor) and decrypt every price/desired/raw/allocation —
+so "issuer sees only the aggregate" holds only if the issuer does not
+abuse delegation. There is no bidder-consent, multisig, or auditor
+registry check in this build; production needs one (see
+`docs/ACL-and-threat-model.md`). The same applies to the seed exception
+above: issuer-placed seed plaintext is known to the issuer.
 ## Architecture / ACL at a glance
 
 ```mermaid
@@ -208,4 +226,5 @@ deployment and no security audit yet (see Limitations).
 - **Issuer-seed exception**: seed plaintext is known to the issuer who placed it; the public/other bidders cannot decompose `totalRaw`, the issuer can bound (not read) a judge's raw. V2: third-party or multi-party seeding, or unseeded sales relying on minBidders.
 - **No claim deadline** in this build: unclaimed deposits stay escrowed (shown live). V2: claim window + sweep-to-issuer/treasury after deadline, disclosed pre-bid.
 - Flat deposit (not desired-proportional), full/half/zero tiers (no price discovery/partial fills), first bid final, allocation-token ledger is minimal (not full ERC-20 settlement), no mainnet deployment, no security audit, contract 24,494 B leaves ~82 B under EIP-170 so v2 needs size work (libraries/externalising) before new features.
-- Depends on Zama relayer/KMS availability; frontend SDK loads from esm.sh CDN (read-only state still works via RPC if the SDK CDN fails; bidding needs the SDK).
+- **Issuer sockpuppet-auditor residual risk**: delegation only blocks `auditor == issuer`; an issuer delegating post-close to its own second address can decrypt all individual bids/allocations. No bidder consent / multisig / auditor registry in this build — production must add one before claiming issuer-blindness against a malicious issuer.
+- Depends on Zama relayer/KMS availability; the hosted frontend loads **both ethers and the Zama SDK from the esm.sh CDN** (no local bundle, no SRI in this build). If that CDN fails, the static page, privacy model and end-state table still render and a plain-language fallback banner explains the outage, but read-only on-chain state, replay and bidding are all unavailable until the CDN recovers (ethers itself is CDN-loaded, so RPC reads cannot run either).

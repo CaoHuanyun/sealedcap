@@ -38,6 +38,22 @@
   voluntary and is the only step that makes <em>your own</em> allocation
   publicly decryptable (so the contract can verify it before minting);
   price/desired and non-claimers stay sealed.
+  <br><strong>Residual risk:</strong> after bidding closes the issuer can
+  delegate auditor decryption — the contract only blocks delegating to the
+  issuer's own address, so a dishonest issuer could delegate to a second
+  address it controls (sockpuppet auditor) and decrypt every individual
+  price/desired/allocation. "Issuer sees only the aggregate" therefore
+  assumes the issuer does not abuse delegation; this build has no
+  bidder-consent/multisig/auditor-registry check.
+</div>
+<div id="cdn-fallback" class="warn" hidden>
+  <strong>The app could not load (CDN problem).</strong>
+  This page loads both ethers and the Zama SDK from the esm.sh CDN, and
+  they have not arrived — so on-chain state, replay and bidding are
+  unavailable right now and nothing can be sent. The privacy model above
+  and the completed-sale end-state table below are static and still
+  readable. Check your connection and reload the page; if esm.sh is down,
+  try again later (this build has no local bundle fallback).
 </div>
 
 <section>
@@ -62,7 +78,21 @@
      <button class="replay" data-sale="0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295">Auditor delegation</button>
      <button class="replay" data-sale="0xcd303291c70ab3f8a0db783a6f369a427eeb900e">Escrow / claim</button>
      <button class="replay" data-sale="0xf4f84b5e77450a6e7bb352241d0caf08104810a3">Judge sale (open)</button></p>
-  <p><strong>Judge path:</strong> 1) replay a completed sale above to see the end-state ·
+  <p><strong>Completed-sale end-state (static, reconciled — the read-only
+     page cannot decrypt sealed allocations, so the numbers live here):</strong></p>
+  <table>
+    <tr><th>Sale</th><th>End-state numbers</th><th>Explorer</th></tr>
+    <tr><td>Full flow <code>0x79a57748efa1d49246f861815da52026f2a7f1a7</code></td>
+        <td>3 bids, totalRaw=120 publicly decrypted, allocations 66/33/0 (sum 99, leftover 1)</td>
+        <td><a href="https://testnet.bscscan.com/address/0x79a57748efa1d49246f861815da52026f2a7f1a7">BscScan testnet</a></td></tr>
+    <tr><td>Auditor delegation <code>0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295</code></td>
+        <td>totalRaw=120, allocations 66/33/0; auditor denied before grant, decrypted 66/33/0 under grant, denied after revoke</td>
+        <td><a href="https://testnet.bscscan.com/address/0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295">BscScan testnet</a></td></tr>
+    <tr><td>Escrow/claim <code>0xcd303291c70ab3f8a0db783a6f369a427eeb900e</code></td>
+        <td>totalRaw=120, allocations 66/33/0; claim minted 66 + 0.005 tBNB deposit to issuer proceeds (withdrawn), zero-allocation claim refunded 0.005 tBNB in full, unclaimed deposit stays escrowed</td>
+        <td><a href="https://testnet.bscscan.com/address/0xcd303291c70ab3f8a0db783a6f369a427eeb900e">BscScan testnet</a></td></tr>
+  </table>
+  <p><strong>Judge path:</strong> 1) replay a completed sale above to inspect its final on-chain state (numbers in the table above) ·
      2) connect a BSC-testnet wallet · 3) place one sealed bid on the judge sale
      (example below) · 4) after its deadline anyone can close/reveal/allocate, then
      only you can decrypt your allocation. Sections 6–7 are issuer/auditor only;
@@ -87,28 +117,28 @@
   <label>Price (uint64) <input id="price" type="number" min="0" step="1" placeholder="e.g. 12"></label>
   <label>Desired amount (uint64) <input id="desired" type="number" min="0" step="1" placeholder="e.g. 80"></label>
   <button id="example" type="button">Fill example (price 12 = full tier, desired 80)</button>
-  <button id="bid">Encrypt &amp; submit bid</button>
+  <button id="bid" disabled title="Connect wallet and load sale state first">Encrypt &amp; submit bid</button>
   <p>Worked example: cap 100, tiers 10/5 — price 12 counts raw 80, price 7 counts raw 40, price 3 counts 0; allocations then scale pro-rata if totalRaw exceeds cap. Units are abstract allocation units, not currency.</p>
 </section>
 
 <section>
   <h2>4. Lifecycle (anyone may trigger, in order)</h2>
-  <button id="close">closeBidding (after deadline)</button>
-  <button id="reveal">revealTotal (makes only the aggregate total publicly decryptable)</button>
-  <button id="allocate">Public-decrypt total &amp; allocate (KMS-signed proof)</button>
+  <button id="close" disabled title="Available after the bidding deadline, wallet connected">closeBidding (after deadline)</button>
+  <button id="reveal" disabled title="Available once bidding is closed, wallet connected">revealTotal (makes only the aggregate total publicly decryptable)</button>
+  <button id="allocate" disabled title="Available after totalRaw is revealed, wallet connected">Public-decrypt total &amp; allocate (KMS-signed proof)</button>
   <p id="totalPlain"></p>
 </section>
 
 <section>
   <h2>5. My allocation</h2>
-  <button id="myAlloc">Decrypt my allocation (only I can)</button>
+  <button id="myAlloc" disabled title="Available after allocation, wallet connected">Decrypt my allocation (only I can)</button>
   <p id="myAllocOut"></p>
 </section>
 
 <section>
   <h2>6. Issuer aggregate view<span class="role">issuer only</span></h2>
   <p>The encrypted <code>aggregate</code> (sum of allocations) is ACL-granted to the issuer only.</p>
-  <button id="agg">Decrypt aggregate (issuer wallet only)</button>
+  <button id="agg" disabled title="Available after allocation, issuer wallet connected">Decrypt aggregate (issuer wallet only)</button>
   <p id="aggOut"></p>
 </section>
 
@@ -124,11 +154,11 @@
   <label>Auditor address <input id="auditor" placeholder="0x…" spellcheck="false"></label>
   <label>Grant duration (hours, max 720) <input id="delegHours" type="number" min="1" max="720" value="24"></label>
   <button id="delegStatus">Check delegation status (read-only)</button>
-  <button id="delegate">delegateAuditor (issuer wallet only)</button>
-  <button id="revoke">revokeAuditor (issuer wallet only)</button>
+  <button id="delegate" disabled title="Available after bidding closes, issuer wallet connected">delegateAuditor (issuer wallet only)</button>
+  <button id="revoke" disabled title="Available after bidding closes, issuer wallet connected">revokeAuditor (issuer wallet only)</button>
   <p id="delegOut"></p>
   <label>Bidder to audit <input id="auditBidder" placeholder="0x… bidder address" spellcheck="false"></label>
-  <button id="auditorDecrypt">Decrypt bidder allocation as auditor (delegated permit)</button>
+  <button id="auditorDecrypt" disabled title="Available after bidding closes, auditor wallet connected">Decrypt bidder allocation as auditor (delegated permit)</button>
   <p id="auditOut"></p>
 </section>
 
@@ -145,10 +175,10 @@
      <strong>withdrawProceeds</strong>. Minimal loop, not production settlement:
      no partial fills or price-proportional payment.</p>
   <button id="escrowStatus">Escrow status (read-only)</button>
-  <button id="claimReveal">requestClaimReveal (reveal only my allocation)</button>
-  <button id="claim">Public-decrypt my allocation &amp; claim</button>
-  <button id="claimRefund">claimRefund (cancelled sale)</button>
-  <button id="withdrawProceeds">withdrawProceeds (issuer only)</button>
+  <button id="claimReveal" disabled title="Available after allocation, wallet connected">requestClaimReveal (reveal only my allocation)</button>
+  <button id="claim" disabled title="Available after allocation, wallet connected">Public-decrypt my allocation &amp; claim</button>
+  <button id="claimRefund" disabled title="Available only if the sale cancelled, wallet connected">claimRefund (cancelled sale)</button>
+  <button id="withdrawProceeds" disabled title="Connect the issuer wallet first">withdrawProceeds (issuer only)</button>
   <p id="escrowOut"></p>
 </section>
 
@@ -163,8 +193,10 @@
  var ex=document.getElementById('example');
  if(ex)ex.addEventListener('click',function(){document.getElementById('price').value=12;
    document.getElementById('desired').value=80;});
- setTimeout(function(){var l=document.getElementById('log');
-   if(l&&!l.textContent.trim())l.textContent='Note: app module/SDK (esm.sh CDN) has not loaded yet — read-only replay needs it too; check connection and reload. Bidding requires the Zama SDK; no local bundle fallback in this build.';},8000);
+ setTimeout(function(){if(window.__sealedcapAppLoaded)return;
+   var b=document.getElementById('cdn-fallback');if(b)b.hidden=false;
+   var l=document.getElementById('log');
+   if(l&&!l.textContent.trim())l.textContent='The app could not load: ethers and the Zama SDK come from the esm.sh CDN and have not arrived, so on-chain state, replay and bidding are unavailable and nothing was sent. The static privacy model and end-state table above still work. Check your connection and reload; no local bundle fallback in this build.';},8000);
 })();
 </script>
 <script type="module" src="./app.mjs"></script>

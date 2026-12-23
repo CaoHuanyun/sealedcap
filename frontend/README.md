@@ -47,6 +47,17 @@ Any static host works the same way (the folder is self-contained apart from CDN 
   `delegateAuditor`/`revokeAuditor`, and auditor delegated-decrypt of a
   bidder's allocation (permit names the per-sale `auditorContext` as
   delegator; on chain, delegation is impossible while bidding is open).
+- Buttons are phase-gated: write actions stay disabled (reason in the
+  tooltip) until the sale phase and wallet state allow them, instead of
+  relying on on-chain reverts. Irreversible actions ask first: first bid
+  (final, no edits), `requestClaimReveal` (own allocation becomes publicly
+  decryptable forever) and `delegateAuditor` (auditor can decrypt every
+  bid while granted). Claim/refund/withdraw without a wallet give a
+  plain-language "connect first, nothing was sent" error.
+- Completed-sale end-state numbers (totalRaw=120, 66/33/0, claim mint 66,
+  zero refund) are a static table on the page with BscScan testnet links,
+  because the read-only page cannot decrypt sealed allocations; replay
+  only loads the final on-chain state table.
 - Contract address is editable; default is the judge sale (open,
   already seeded with 5 encrypted bids — not a fresh/empty sale)
   `0xf4f84b5e77450a6e7bb352241d0caf08104810a3` (bidding until
@@ -78,10 +89,16 @@ Any static host works the same way (the folder is self-contained apart from CDN 
 browser/CDN path in a real browser session (headless Chromium, injected
 EIP-1193 wallet, in-browser SDK encryption, bid tx
 `0x44956ace638432101deae226b15d6ee5b4bf966160bd564ed724daff8076a97c`;
-see `evidence/browser-hosted-bid-20261223.md` in the project repo). If the SDK fails to load, the page shows
-the error and refuses FHE actions — there is no plaintext fallback. If the CDN
-build cannot run in-browser, bundle `@fhevm/sdk` + `ethers` locally (e.g. Vite)
-and point the importmap at the bundle; no app code changes needed.
+see `evidence/browser-hosted-bid-20261223.md` in the project repo). CDN
+honesty: **both ethers and the SDK load from esm.sh** (no local bundle, no
+SRI). If esm.sh fails, `app.mjs` never runs: the static privacy model and
+end-state table still render and a plain-language fallback banner explains
+the outage, but read-only state, replay and bidding are all unavailable
+(ethers is CDN-loaded too, so RPC reads cannot run). If only the SDK fails
+to load, the page shows the error and refuses FHE actions — there is no
+plaintext fallback. To remove the CDN dependency, bundle `@fhevm/sdk` +
+`ethers` locally (e.g. Vite) and point the importmap at the bundle; no app
+code changes needed.
 
 ## Checks
 

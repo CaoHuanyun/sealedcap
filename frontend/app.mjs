@@ -2,8 +2,11 @@
 // Read-only state works without a wallet (public RPC). Writes go through the
 // user's EIP-1193 wallet. FHE encrypt/decrypt goes through the Zama relayer
 // SDK (@fhevm/sdk@0.14.9, ethers entry) loaded from CDN via the importmap in
-// index.html. If the SDK cannot load in the browser, every FHE action fails
-// loudly with the load error — nothing is faked or sent in plaintext.
+// index.html. ethers itself is also CDN-loaded: if esm.sh fails this module
+// never runs, the static fallback banner in index.html explains the outage
+// in plain language, and the static end-state table stays readable — but
+// read-only state/replay/bidding are all unavailable. If only the SDK
+// fails, every FHE action fails loudly — nothing is faked or sent plaintext.
 import { ethers } from 'ethers';
 import { SEALEDCAP_ABI } from './abi.mjs';
 import { parseUint64 } from './validate.mjs';
@@ -63,6 +66,62 @@ async function readWithFallback(fn) {
 
 let signer = null;
 let account = null;
+// Last known sale state for phase gating (null until first refresh).
+let salePhase = null;
+let saleDeadline = null;
+let saleTotalRevealed = null;
+
+// Buttons are enabled only in the phase (and wallet state) where the
+// contract would accept the action; everything else stays disabled with
+// the reason in its title, instead of relying on an on-chain revert.
+function applyGating() {
+  const now = Math.floor(Date.now() / 1000);
+  const rules = {
+    bid: [!!account && salePhase === 0 && (saleDeadline === null || now < saleDeadline),
+      'Bidding needs a connected wallet while phase=Bidding and before the deadline'],
+    close: [!!account && salePhase === 0 && saleDeadline !== null && now >= saleDeadline,
+      'closeBidding needs a connected wallet after the bidding deadline'],
+    reveal: [!!account && salePhase === 1 && saleTotalRevealed === false,
+      'revealTotal needs a connected wallet once phase=Closed and total not yet revealed'],
+    allocate: [!!account && salePhase === 1 && saleTotalRevealed === true,
+      'allocate needs a connected wallet after totalRaw is revealed'],
+    myAlloc: [!!account && salePhase === 2,
+      'Decrypt-my-allocation needs a connected wallet after phase=Allocated'],
+    agg: [!!account && salePhase === 2,
+      'Aggregate decrypt needs the issuer wallet after phase=Allocated'],
+    delegate: [!!account && salePhase !== null && salePhase !== 0,
+      'Delegation is impossible while bidding is open; issuer wallet required'],
+    revoke: [!!account && salePhase !== null && salePhase !== 0,
+      'Revoke needs the issuer wallet after bidding closes'],
+    auditorDecrypt: [!!account && salePhase !== null && salePhase !== 0,
+      'Auditor decrypt needs the auditor wallet after bidding closes'],
+    claimReveal: [!!account && salePhase === 2,
+      'requestClaimReveal needs a connected wallet after phase=Allocated'],
+    claim: [!!account && salePhase === 2,
+      'Claim needs a connected wallet after phase=Allocated (run requestClaimReveal first)'],
+    claimRefund: [!!account && salePhase === 3,
+      'claimRefund is only available if the sale cancelled (phase=Cancelled)'],
+    withdrawProceeds: [!!account, 'Connect the issuer wallet first'],
+  };
+  for (const [id, [enabled, why]] of Object.entries(rules)) {
+    const el = $(id);
+    if (!el) continue;
+    el.disabled = !enabled;
+    el.title = enabled ? '' : why;
+  }
+}
+
+function requireAccount(action) {
+  if (!account || !signer) {
+    throw new Error('No wallet connected, so ' + action + ' cannot run and ' +
+      'nothing was sent. Click "Connect wallet + switch to BSC testnet (97)" ' +
+      'in section 2 first, then try again.');
+  }
+}
+
+function confirmIrreversible(text) {
+  if (!window.confirm(text)) throw new Error('cancelled at confirmation — nothing was sent');
+}
 
 // Escrow reads that legacy (pre-escrow) sales do not implement: one direct
 // attempt on the known-good RPC, null on revert (never fake a value).
@@ -116,6 +175,10 @@ async function refresh() {
     if (account) rows.push(['my allocation handle', await readWithFallback((c) => c.allocationOf(account))]);
     $('state').querySelector('tbody').innerHTML =
       rows.map(([k, v]) => `<tr><th>${k}</th><td><code>${v}</code></td></tr>`).join('');
+    salePhase = Number(phase);
+    saleDeadline = deadline;
+    saleTotalRevealed = Boolean(totalRevealed);
+    applyGating();
     log('state refreshed: phase=' + PHASES[Number(phase)], 'bidderCount=' + bidderCount,
       'totalRevealed=' + totalRevealed);
   } catch (e) { fail('refresh', e); }
@@ -146,13 +209,14 @@ async function connect() {
     signer = await provider.getSigner();
     account = await signer.getAddress();
     $('account').textContent = account + ' (chain 97)';
+    applyGating();
     log('connected', account);
     await refresh();
   } catch (e) { fail('connect', e); }
 }
 
 function requireSigner() {
-  if (!signer) throw new Error('connect wallet first');
+  requireAccount('this action');
   return new ethers.Contract(contractAddr(), SEALEDCAP_ABI, signer);
 }
 
@@ -203,10 +267,17 @@ function loadFhevm() {
 
 async function bid() {
   try {
+    requireAccount('placing a sealed bid');
     const c = requireSigner();
     const price = parseUint64($('price').value, 'price');
     const desired = parseUint64($('desired').value, 'desired');
     if (desired <= 0n) throw new Error('desired > 0 required');
+    confirmIrreversible(
+      'Submit this sealed bid?\n\n' +
+      'Price ' + price + ', desired ' + desired + ' (encrypted in your browser).\n' +
+      'Your FIRST bid is final: one bid per address, no edits, no withdrawal. ' +
+      'The sale deposit is escrowed with the bid. After close, only the ' +
+      'aggregate totalRaw becomes public; your individual bid stays sealed.');
     const fhevm = await loadFhevm();
     const sale = contractAddr();
     log('encrypting price/desired in browser…');
@@ -363,6 +434,7 @@ $('delegStatus').onclick = async () => {
 };
 $('delegate').onclick = async () => {
   try {
+    requireAccount('delegating auditor access');
     const c = requireSigner();
     const auditor = auditorAddr();
     const hours = Number($('delegHours').value);
@@ -370,6 +442,11 @@ $('delegate').onclick = async () => {
     const issuer = await readWithFallback((rc) => rc.issuer());
     if (issuer.toLowerCase() !== account.toLowerCase())
       throw new Error('only the issuer (' + issuer + ') can delegate; connected account is ' + account);
+    confirmIrreversible(
+      'Grant auditor ' + auditor + ' delegated decryption for ' + hours + 'h?\n\n' +
+      'While granted, that address can decrypt EVERY bidder\'s ' +
+      'price/desired/raw/allocation for this sale. Only grant to an auditor ' +
+      'you trust — never to an address you control to read bids yourself.');
     const expiry = Math.floor(Date.now() / 1000) + Math.round(hours * 3600);
     log('delegateAuditor', auditor, 'expiry', expiry, '(reverts while bidding is open, by design)…');
     const tx = await c.delegateAuditor(auditor, expiry);
@@ -405,6 +482,10 @@ $('auditorDecrypt').onclick = async () => {
   } catch (e) { fail('auditor decrypt', e); }
 };
 
+window.__sealedcapAppLoaded = true;
+const cdnBanner = $('cdn-fallback');
+if (cdnBanner) cdnBanner.hidden = true;
+applyGating();
 refresh();
 
 // --- Escrow / claim panel ----------------------------------------------------
@@ -443,6 +524,13 @@ $('escrowStatus').onclick = async () => {
 };
 $('claimReveal').onclick = async () => {
   try {
+    requireAccount('requestClaimReveal');
+    confirmIrreversible(
+      'Reveal YOUR OWN allocation publicly?\n\n' +
+      'requestClaimReveal makes only your allocation publicly decryptable, ' +
+      'IRREVERSIBLY — anyone will be able to read it forever. Your ' +
+      'price/desired/raw and other bidders stay sealed. This is required ' +
+      'before claim can mint your allocation.');
     const c = requireSigner();
     log('requestClaimReveal: this makes ONLY my own allocation publicly decryptable, irreversibly…');
     const tx = await c.requestClaimReveal();
@@ -454,6 +542,7 @@ $('claimReveal').onclick = async () => {
 };
 $('claim').onclick = async () => {
   try {
+    requireAccount('claiming your allocation');
     const c = requireSigner();
     const handle = await readWithFallback((rc) => rc.allocationOf(account));
     const fhevm = await loadFhevm();
@@ -472,6 +561,7 @@ $('claim').onclick = async () => {
 };
 $('claimRefund').onclick = async () => {
   try {
+    requireAccount('claiming a refund');
     const c = requireSigner();
     log('claimRefund (cancelled sale, full deposit back)…');
     const tx = await c.claimRefund();
@@ -483,6 +573,7 @@ $('claimRefund').onclick = async () => {
 };
 $('withdrawProceeds').onclick = async () => {
   try {
+    requireAccount('withdrawing issuer proceeds');
     const c = requireSigner();
     log('withdrawProceeds (issuer only)…');
     const tx = await c.withdrawProceeds();
