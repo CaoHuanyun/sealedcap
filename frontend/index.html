@@ -43,12 +43,14 @@
 <section>
   <h2>1. Sale</h2>
   <label>Contract address
-    <input id="contract" value="0x46366c0bc3bdf28d3b3f7a2ac5ddb195c61f31df" spellcheck="false">
+    <input id="contract" value="0xf4f84b5e77450a6e7bb352241d0caf08104810a3" spellcheck="false">
   </label>
   <button id="refresh">Refresh state (read-only, no wallet needed)</button>
   <p>Default is the judge sale (bidding until 2027-01-19 12:00 UTC, cap 100,
      tiers 10/5, minBidders 3, escrow deposit 0.001 tBNB auto-attached,
-     seeded with 3 encrypted bids) so you can place a real sealed bid and,
+     seeded with 5 encrypted bids whose values are undisclosed random
+     values, never published, so the revealed aggregate cannot be
+     decomposed into your individual bid) so you can place a real sealed bid and,
      after the deadline, close/reveal/allocate/claim. Completed live sales:
      <code>0x79a57748efa1d49246f861815da52026f2a7f1a7</code> (full flow, 66/33/0),
      <code>0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295</code> (auditor delegation) and

@@ -4,6 +4,7 @@ import { configVariable, defineConfig } from 'hardhat/config';
 
 import templateTasks from './tasks/index.js';
 
+const k = configVariable('ETHERSCAN_API_KEY'); // env-sourced, no literal key
 export default defineConfig({
   plugins: [hardhatToolboxViemPlugin, fhevmPlugin, templateTasks],
   solidity: {
@@ -43,7 +44,7 @@ export default defineConfig({
   },
   verify: {
     etherscan: {
-      apiKey: configVariable('ETHERSCAN_API_KEY'),
+      apiKey: k,
     },
   },
 });

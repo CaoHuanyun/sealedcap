@@ -27,7 +27,10 @@ Any static host works the same way (the folder is self-contained apart from CDN 
   `submitBid(encPrice, proof, encDesired, proof)`. First bid is final; the
   issuer cannot bid. **Total public, individual sealed:** only the aggregate
   `totalRaw` is publicly decrypted after close; individual price/desired/raw/
-  allocation never leave FHE. Below `minBidders` the sale cancels with no reveal.
+  allocation stay sealed — the sole exception is a claimer voluntarily
+  revealing only their own allocation at claim time (see escrow/claim
+  below). Below `minBidders` (chain-enforced >= 3) the sale cancels
+  with no reveal.
 - Lifecycle triggers for anyone: `closeBidding` → `revealTotal` →
   public-decrypt total + `allocate(totalPlain, kmsProof)`.
 - Decrypt my own allocation (legacy permit, EIP-712 signed by the wallet);
@@ -44,11 +47,17 @@ Any static host works the same way (the folder is self-contained apart from CDN 
   `delegateAuditor`/`revokeAuditor`, and auditor delegated-decrypt of a
   bidder's allocation (permit names the per-sale `auditorContext` as
   delegator; on chain, delegation is impossible while bidding is open).
-- Contract address is editable; default is a fresh open sale
-  `0x46366c0bc3bdf28d3b3f7a2ac5ddb195c61f31df` (bidding until
+- Contract address is editable; default is the judge sale (open,
+  already seeded with 5 encrypted bids — not a fresh/empty sale)
+  `0xf4f84b5e77450a6e7bb352241d0caf08104810a3` (bidding until
   2027-01-19T12:00:00Z — judges can bid for real). This is the judge sale: escrow-enabled (`depositAmount` = 0.001 tBNB per
-  bid, auto-attached by the page), seeded with 3 encrypted bids
-  (bidderCount 3, 0.003 tBNB escrowed) so it clears minBidders; after the
+  bid, auto-attached by the page), seeded with 5 encrypted bids
+  (bidderCount 5, 0.005 tBNB escrowed) so it clears minBidders. The
+  seed values are undisclosed random values: plaintext is published
+  nowhere (only a salted SHA-256 commitment, see
+  `evidence/judge-sale-20261223.md` in the project repo), so after
+  close the revealed `totalRaw` cannot be decomposed by subtracting
+  known seeds to infer a judge's bid. After the
   2027-01-19 deadline anyone can close/reveal/allocate and bidders claim.
   Completed live sales `0x79a57748efa1d49246f861815da52026f2a7f1a7` (full
   flow), `0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295` (delegation) and

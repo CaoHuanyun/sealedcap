@@ -14,9 +14,14 @@ denied again after revoke (reconciled;
 `evidence/delegation-live-20261223.md`).
 Repo: https://github.com/CaoHuanyun/sealedcap
 Demo (hosted, GitHub Pages): https://caohuanyun.github.io/sealedcap/frontend/
-The hosted page defaults to a fresh open sale
-`0x46366c0bc3bdf28d3b3f7a2ac5ddb195c61f31df` (bidding until
-2027-01-19T12:00:00Z, cap 100, tiers 10/5, minBidders 3) so judges can
+The hosted page defaults to the judge sale
+`0xf4f84b5e77450a6e7bb352241d0caf08104810a3` (bidding until
+2027-01-19T12:00:00Z, cap 100, tiers 10/5, minBidders 3, escrow
+0.001 tBNB/bid, already seeded with 5 encrypted bids so it clears
+minBidders; the seed bid values are undisclosed random values —
+plaintext is not published anywhere, only a salted SHA-256 commitment
+in `evidence/judge-sale-20261223.md` — so the revealed aggregate
+cannot be decomposed into a judge's individual bid) so judges can
 place a real sealed bid; read-only state needs no wallet. It also has an
 auditor-delegation panel (grant/revoke/status/delegated decrypt).
 Escrow/claim (minimal economic loop) has also run live on BSC testnet:
@@ -110,8 +115,8 @@ reconciled allocations 66/33/0, totalRaw=120, escrow balances).
 | Auditor delegation | **Live**: sale `0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295`, denied before grant -> 66/33/0 under grant -> denied after revoke (`evidence/delegation-live-20261223.md`); expiry/forged-total cases are local-mock adversarial tests |
 | Escrow/claim | **Live minimal loop (not production settlement)**: sale `0xcd303291c70ab3f8a0db783a6f369a427eeb900e`, 0.005 tBNB/bid escrowed -> claim mints 66 + deposit to issuer proceeds -> zero claim refunds -> issuer withdraws (`evidence/escrow-claim-live-20261223.md`); cancel/repeat/reentrant cases are local-mock tests |
 | Scale | **Measured mock benchmark**: MAX_BIDDERS=200 guard, batched reveal 10/tx (~4.9M gas/batch) + allocate 5/tx (~1.5M gas/batch) at 50 bidders, desired clamped to cap (`evidence/scale-benchmark-20261223.md`); no 50-bidder live run, no mainnet claim |
-| Frontend | **Hosted**: https://caohuanyun.github.io/sealedcap/frontend/ (BSC testnet 97, read-only state without wallet, wallet bid/lifecycle/decrypt, delegation + escrow panels, batched reveal/allocate loops; default judge sale `0x46366c0bc3bdf28d3b3f7a2ac5ddb195c61f31df` open until 2027-01-19; honest limits in `frontend/README.md`) |
-| License | SealedCap contracts MIT (SPDX headers); template base BSD-3-Clause-Clear (`LICENSE`, Zama) |
+| Frontend | **Hosted**: https://caohuanyun.github.io/sealedcap/frontend/ (BSC testnet 97, read-only state without wallet, wallet bid/lifecycle/decrypt, delegation + escrow panels, batched reveal/allocate loops; default judge sale `0xf4f84b5e77450a6e7bb352241d0caf08104810a3` open until 2027-01-19; honest limits in `frontend/README.md`) |
+| License | Mixed, hence GitHub's sidebar shows **Other (NOASSERTION)** (its detector does not classify this combination — not "no license"): SealedCap contracts are MIT (SPDX headers in `contracts/*.sol`); the template base is BSD-3-Clause-Clear (root `LICENSE`, Zama) |
 
 The demo's view filtering is plaintext simulation of the ACL matrix, not
 cryptography — it makes no confidentiality claim. Design items that

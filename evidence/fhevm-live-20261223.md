@@ -1,4 +1,12 @@
 # FHE live evidence 2026-12-23 (user approved official template code)
+
+> **Historical snapshot — read in order.** The first section records the
+> state at deploy+mock time; its "NOT yet" lines were superseded later
+> the same day by the "Live full flow DONE" section below, and after
+> that by delegation live (`evidence/delegation-live-20261223.md`),
+> escrow/claim live (`evidence/escrow-claim-live-20261223.md`), the
+> public repo + hosted frontend, and the demo video. "NOT yet" below
+> means "not yet at that timestamp", not current status.
 - Template: zama-ai/fhevm-hardhat-template @6243e61, npm install 251 pkgs OK
 - compile: solc 0.8.27 OK (FHECounter + SealedCap)
 - test: 5 passing — FHECounter 3 + SealedCap 2
@@ -11,7 +19,7 @@
   tx 0x538a751fd9c754b92e1605024f1e8203084ffd03e24ea36e1bdeb149bc8e30cf
   gasUsed 2,411,682, code 10,412 bytes, deadline +7d, cap100/10/5/min3
   wallet 0x222222eAec0b98479516FD67d2C3868251FD9eE0 balance 0.1984 tBNB pre-deploy
-- NOT yet: live encrypted bids on testnet (needs ephemeral bidder funding +
+- NOT yet [historical, done below]: live encrypted bids on testnet (needs ephemeral bidder funding +
   SDK relayer encrypt/public-decrypt round-trip); mock != live, no score claim beyond deploy+mock.
 
 ## Live full flow DONE 2026-12-23 (BSC testnet chain 97, no real money)
@@ -28,5 +36,5 @@
   first aborted sale 0.06 tBNB stranded in 3 keyless ephemeral addrs + gas; testnet only).
 - Evidence: evidence/fhevm-live-flow-20261223.log + .json (reconciled=true);
   scripts fhevm-template/scripts/live-flow.mjs + live-decrypt-resume.mjs (local-only, abs paths).
-- NOT yet: frontend wallet encryption hosting, auditor delegation live, public repo/demo/video,
+- NOT yet [historical, all done later 2026-12-23 — see banner]: frontend wallet encryption hosting, auditor delegation live, public repo/demo/video,
   cUSDT payout/pool conflict unresolved, expected $0.00 USD.

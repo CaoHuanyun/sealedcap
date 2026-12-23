@@ -1,4 +1,13 @@
-# Frontend + public-repo prep evidence — 2026-12-23 (prep only, nothing published)
+# Frontend + public-repo prep evidence — 2026-12-23 (historical prep snapshot)
+
+> **Historical snapshot.** At writing time nothing was published; later
+> the same day the repo was pushed (https://github.com/CaoHuanyun/sealedcap),
+> the frontend hosted (https://caohuanyun.github.io/sealedcap/frontend/),
+> browser SDK encryption exercised in a real browser
+> (`evidence/browser-hosted-bid-20261223.md`), and delegation/escrow
+> panels added. "Prep only / NOT yet / still missing" below describe
+> that timestamp, not current status. Current export manifest:
+> `public-repo/MANIFEST.md` (local) — 42 files.
 
 Scope: build wallet frontend + public-repo export prep for blind-review-62 gaps
 (no wallet frontend, no public repo link). No repo created, no hosting, no post,
@@ -21,7 +30,7 @@ demo/contract/tests untouched (other routes own them).
 
 SDK honesty: `loadFhevm()` mirrors the proven Node live flow via the SDK ethers
 entry (`createFhevmClient({provider, chain: bscTestnet, options:{keyVerification:
-{chain: sepolia, client}}})`). Browser/CDN WASM execution is NOT yet exercised in
+{chain: sepolia, client}}})`). Browser/CDN WASM execution is NOT yet [historical — exercised later, see banner] exercised in
 a real browser; on SDK load failure the page errors loudly and refuses FHE
 actions (no plaintext fallback). Fallback if CDN build cannot run in-browser:
 bundle `@fhevm/sdk`+`ethers` locally, repoint importmap, no app changes.
@@ -55,7 +64,7 @@ bundle `@fhevm/sdk`+`ethers` locally, repoint importmap, no app changes.
   `.gitignore.sealedcap-root` to merge at publish).
 - Export run + scan results appended below after execution.
 
-## Still missing / approvals needed before publish
+## Still missing / approvals needed before publish [historical — items 1-4 done later 2026-12-23, see banner]
 1. Owner approval: GitHub repo name/owner + public visibility; create + push.
 2. Owner approval: frontend hosting (e.g. GitHub Pages); then real-browser
    verification incl. SDK encrypt against a fresh testnet sale (needs a new

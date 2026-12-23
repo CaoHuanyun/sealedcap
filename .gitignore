@@ -43,3 +43,8 @@ scripts/deploy-fresh-sale.mjs
 scripts/escrow-live.mjs
 scripts/seed-judge-sale.mjs
 scripts/deploy-judge-sale.mjs
+
+# judge-sale seed state: undisclosed random seed plaintext + ephemeral keys, never commit
+scripts/.judge-sale-state.json
+scripts/.judge-sale-state-v2.json
+scripts/.escrow-live-state.json

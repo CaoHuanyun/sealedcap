@@ -1,25 +1,51 @@
 # Judge sale (default hosted sale) · 2026-12-23
 
-- Pages §8 复核：curl https://caohuanyun.github.io/sealedcap/frontend/ 200，
-  index escrow 命中 4、app.mjs escrow 命中 15——§8 Escrow/claim 面板已上线
-  （盲审抓取时 CDN 未传播，现已传播）。
-- 合约修复：constructor `minBidders_ >= 3` 链上强制（原 >=1 靠部署自觉），
-  npm test 16 passing。
-- Judge sale 部署：`0x46366c0bc3bdf28d3b3f7a2ac5ddb195c61f31df`
-  (auditorContext `0x49E10CD4247e784BEa089c78bbf7903992217d8D`)，
-  deploy tx `0x02d294d820719af2a17f651221b8c55c7385668ce04df43b44764d5725de3f9f`，
-  gasUsed 5,694,779，cap100/tiers10-5/minBidders3，
-  depositAmount 0.001 tBNB，deadline 2027-01-19T12:00:00Z。
-- Seed 3 加密出价 (12,80)(7,80)(3,50) 各托管 0.001 tBNB：
-  bid tx `0x4299d00525b69c1b19b1bcb938ed126b093cd62f789bb27add3200b9869f87ba` (761,464) /
-  `0x85805510a16ab854589cc4a60b63ca845d37a6fc82d5be5e49fe3b23b626273f` (748,292) /
-  `0x73d32db29c173ad82cb885ae5fdd1964c4b5b9eed5ea0bab72649b65c3dc7a4b` (744,352)；
-  bidderCount=3、sale 余额 0.003 tBNB，read-state 回读一致。
-  截止后任何人可 close/reveal/allocate，seed bidders 可 claim。
-- 前端默认 sale 已切 judge sale（index/read-state/README/frontend README
-  同步，旧 0x4863c410…/2027-01-22 口径 grep 残留 0），frontend README
-  浏览器 SDK 口径改为真浏览器已跑通（tx 0x44956ace…a97c）。
-- 视频重录：evidence/sealedcap-demo-20261223.mp4 180s/6幕，escrow live
-  口径+judge sale+hosted 实机截图，sha256
-  49242ebca156d789e0b13c85d3cbc6fa334bd0ca3d65c1b933b878304ce0a0ae。
-  新版已上传 https://youtu.be/baID6svhgC4（180s，escrow/judge-sale 口径）。
+Privacy fix: the previous judge sale was seeded with bid values that had
+already been published in this repo's evidence for the completed live
+sales. That would have let anyone subtract the known seed raw total from
+the revealed `totalRaw` after a judge bid and infer the judge's raw
+weight. That sale is retired — do not bid on it. (The published values
+belong to already-closed sales whose allocations are public evidence;
+they reveal nothing about this sale.)
+
+This judge sale is seeded with **undisclosed random** bid values. The
+plaintext seed values are published nowhere — not in this repo, not in
+the frontend, not in any doc. Only a salted SHA-256 commitment of the
+seed set is published below; the salt stays off-repo until after the
+sale closes, so the commitment cannot be brute-forced while bidding is
+open, and the revealed aggregate cannot be decomposed into any
+individual bid (judge or seed).
+
+- Judge sale deployment (BSC testnet, chain 97):
+  `0xf4f84b5e77450a6e7bb352241d0caf08104810a3`
+  (auditorContext `0xf97674ab3493cCA4C6645c65A01c40e7E682F1eb`),
+  deploy tx `0x627c6ae5b71745905793a15f750ba5d0fbbb18dc650d053f451b2cab32c62cb5`,
+  gasUsed 5,961,257, cap 100 / tiers 10-5 / minBidders 3
+  (constructor enforces `minBidders >= 3` on chain),
+  depositAmount 0.001 tBNB, deadline 2027-01-19T12:00:00Z.
+- Seed: 5 encrypted bids (undisclosed random values), each escrowing
+  0.001 tBNB, submitted via the relayer SDK:
+  - `0xd1aef3b1a0a093fc8b89410809c88d1d2245d668c2362d87cde16a14acfcb53a` (777,882 gas)
+  - `0xc2046bd306987d33a51f4b34d878049795380b51da9199b1edc70347654fae35` (762,782 gas)
+  - `0xefbfe01bee03752b0962ab251b874ae2e451861ff57788803f3668647b96f9c9` (764,758 gas)
+  - `0xd05201585af25cf0be9a745c4e22298c4eb4f0b2c176e1582ad4d809d4e30050` (764,782 gas)
+  - `0x94f232558c8c3c080c4c89c78fe29fc88b7652a19f812966a479a5fe12861faf` (762,782 gas)
+  Read back after seeding: bidderCount 5 (clears minBidders 3, so the
+  sale will reveal the aggregate instead of cancelling), sale balance
+  0.005 tBNB escrowed.
+- Seed commitment (salted SHA-256 of the seed bid set; salt and values
+  off-repo until after close):
+  `33ab900bce3481c24e3a517777c19d888a05e1c54328cff3bd436963c4e6bb2f`
+- Frontend default points to this sale (`frontend/index.html`,
+  `frontend/read-state.mjs`, `frontend/README.md`, repo `README.md`).
+  Judges can place a real sealed bid (0.001 tBNB deposit auto-attached;
+  BSC testnet faucet: `testnet.bnbchain.org/faucet-smart`). After the
+  2027-01-19 deadline anyone can close/reveal/allocate and bidders
+  claim. Individual price/desired/raw/allocation stay sealed; only the
+  aggregate `totalRaw` is publicly decrypted, and with undisclosed
+  seeds it cannot be decomposed into a judge's bid.
+- Hosted page: https://caohuanyun.github.io/sealedcap/frontend/
+  (escrow/claim panel live; browser SDK bid proven, tx
+  `0x44956ace638432101deae226b15d6ee5b4bf966160bd564ed724daff8076a97c`
+  on a previous default sale). Video (180s):
+  https://youtu.be/baID6svhgC4
