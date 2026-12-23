@@ -1,0 +1,110 @@
+{
+  "chain": 97,
+  "startedAt": "2026-12-23T03:58:42.581Z",
+  "txs": {
+    "deploy": "0x2f2ea81d3d272bed6bfd5cf736a8a8beab5129e80f5e55d5167162d09e8e5d56",
+    "fund": "3 x 0.015 tBNB",
+    "bid0": "0x1cf2ffa67579e2e6884293842706607986cb41db553ea41cdbd7bf4393eed8cd",
+    "bid1": "0x42e4c5aeb1023cc2ec53473edbde820ac06e80060a202e0b69217b2cb770a631",
+    "bid2": "0xadbc9bfd614af2c13640e1fe1a9c8d659ef35b50eb8a98d3661fdf69e93bcac8",
+    "closeBidding": "0x5ec9093e9370d0132dc6190371e1fc9acb042090dbe4d6fd935d5c47332ac2ce",
+    "revealTotal": "0x7828d8b20393f32d1d9e0962beb478566c0addd55f914c301c4e3fa3344aa399",
+    "allocate": "0xf41cb6837940b95c8137deef56c7dd61e29c121a1ec4218b527a0abe772117c1",
+    "delegateAuditor": "0x4a9cc55dc3524d48e0f8661ba67da67b71360892eedd03a5fc5e0f0689007a41",
+    "revokeAuditor": "0x782998089c1a1d71cd9d66369e8ae21fce3cbf122c1b34e140b6b69bad78edc4"
+  },
+  "checks": {
+    "preDelegateDelegated": {
+      "failed": true,
+      "error": "Delegate 0x5bE4B83334BE6dB0eD41A1cdBC48fe7AEAc21DcC is not delegated by 0x0108A120843C866A21E1BF741Ffc62ecD98BBE39 to user decrypt handle 0xef30db3fbd7ffa293ed1eb1c15c03b92f505a1ea3dff00000000000000610500 on contract 0x91709A70a8971a9fe1b4BA8102A120C8FbfD8295!\nVersion: @fhevm/sdk@0.14.9",
+      "attempts": 1
+    },
+    "preDelegatePlain": {
+      "failed": true,
+      "error": "User 0x5bE4B83334BE6dB0eD41A1cdBC48fe7AEAc21DcC is not authorized to decrypt handle 0xef30db3fbd7ffa293ed1eb1c15c03b92f505a1ea3dff00000000000000610500!\nVersion: @fhevm/sdk@0.14.9",
+      "attempts": 1
+    },
+    "isDelegatedBefore": false,
+    "auditorExpiryMirror": "1798002299",
+    "auditorDelegationExpiryAcl": "1798002299",
+    "isDelegatedAfter": true,
+    "auditorAlloc0": {
+      "value": "66",
+      "expected": "66",
+      "ok": true,
+      "attempts": 1
+    },
+    "auditorAlloc1": {
+      "value": "33",
+      "expected": "33",
+      "ok": true,
+      "attempts": 1
+    },
+    "auditorAlloc2": {
+      "value": "0",
+      "expected": "0",
+      "ok": true,
+      "attempts": 1
+    },
+    "auditorPrice0": {
+      "value": "12",
+      "expected": "12",
+      "ok": true,
+      "attempts": 1
+    },
+    "auditorAggregate": {
+      "value": "99",
+      "expected": "99",
+      "ok": true,
+      "attempts": 1
+    },
+    "duringDelegatePlain": {
+      "failed": true,
+      "error": "User 0x5bE4B83334BE6dB0eD41A1cdBC48fe7AEAc21DcC is not authorized to decrypt handle 0xef30db3fbd7ffa293ed1eb1c15c03b92f505a1ea3dff00000000000000610500!\nVersion: @fhevm/sdk@0.14.9",
+      "attempts": 1
+    },
+    "auditorExpiryMirrorAfterRevoke": "0",
+    "auditorDelegationExpiryAclAfterRevoke": "0",
+    "isDelegatedAfterRevoke": false,
+    "postRevokeDelegated": {
+      "failed": true,
+      "error": "Delegate 0x5bE4B83334BE6dB0eD41A1cdBC48fe7AEAc21DcC is not delegated by 0x0108A120843C866A21E1BF741Ffc62ecD98BBE39 to user decrypt handle 0xef30db3fbd7ffa293ed1eb1c15c03b92f505a1ea3dff00000000000000610500 on contract 0x91709A70a8971a9fe1b4BA8102A120C8FbfD8295!\nVersion: @fhevm/sdk@0.14.9",
+      "attempts": 1
+    }
+  },
+  "resumed": true,
+  "sale": "0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295",
+  "deadline": 1797998676,
+  "auditorContext": "0x0108A120843C866A21E1BF741Ffc62ecD98BBE39",
+  "deployGasUsed": "3996075",
+  "bidders": [
+    "0xb4DB39D30452c95e2E8851fEBA73279A2519C159",
+    "0x75d9722875FBB2f3d8eC31D4cf12B1d6049db005",
+    "0x7fB3a07a12b3AAD1CA97348Af60C4c9a7608723b"
+  ],
+  "auditor": "0x5bE4B83334BE6dB0eD41A1cdBC48fe7AEAc21DcC",
+  "issuerBalanceAtResume": "0.0914926127",
+  "totalRaw": "120",
+  "handles": {
+    "allocations": [
+      "0xef30db3fbd7ffa293ed1eb1c15c03b92f505a1ea3dff00000000000000610500",
+      "0xb42469ba86edd4fa11ed37478bb169a6a7da8d251dff00000000000000610500",
+      "0x366f881097b93204e145e4f7f0a14c4bbc7b47bd03ff00000000000000610500"
+    ],
+    "price0": "0x4a21b436fc6eab149aba6d093f15ab7d61ced39cbd0000000000000000610500",
+    "aggregate": "0xc753ebf6e1b04a796f7c2dae5155dc63d1f94251a8ff00000000000000610500"
+  },
+  "delegateGasUsed": "91825",
+  "delegateExpiry": 1798002299,
+  "auditorAllocations": [
+    "66",
+    "33",
+    "0"
+  ],
+  "revokeGasUsed": "48909",
+  "issuerBalanceEnd": "0.1360659504",
+  "finishedAt": "2026-12-23T04:05:50.675Z",
+  "reconciled": true,
+  "deployBlock": 150083197,
+  "issuerBalanceStart": "0.1368985202"
+}

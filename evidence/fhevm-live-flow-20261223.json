@@ -1,0 +1,38 @@
+{
+  "chain": 97,
+  "sale": "0x79a57748efa1d49246f861815da52026f2a7f1a7",
+  "deadline": 1797996242,
+  "bidders": [
+    "0x85e3ef6e18f0DEB9A98DEb9B677e6DF58e9C55f3",
+    "0x0807A11500449CDc9876406825bf71730d8d4b0C",
+    "0x6cbe42cb65714268CeF6cCdf69Ec02D2B0bE2344"
+  ],
+  "bids": [
+    [
+      12,
+      80
+    ],
+    [
+      7,
+      80
+    ],
+    [
+      3,
+      50
+    ]
+  ],
+  "totalRaw": "120",
+  "allocations": [
+    "66",
+    "33",
+    "0"
+  ],
+  "expectedAllocations": [
+    "66",
+    "33",
+    "0"
+  ],
+  "reconciled": true,
+  "issuerBalanceEnd": "0.1373107277",
+  "finishedAt": "2026-12-23T03:25:17.763Z"
+}

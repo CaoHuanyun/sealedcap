@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SealedCap — sealed-bid allocation (BSC testnet)</title>
+<style>
+  body{font-family:system-ui,sans-serif;max-width:880px;margin:2rem auto;padding:0 1rem;line-height:1.5}
+  section{border:1px solid #ccc;border-radius:8px;padding:1rem;margin:1rem 0}
+  label{display:block;margin:.4rem 0} input{padding:.35rem;width:min(34rem,90%)}
+  button{padding:.45rem .9rem;margin:.25rem .25rem .25rem 0;cursor:pointer}
+  button:disabled{cursor:not-allowed;opacity:.5}
+  table{border-collapse:collapse} td,th{border:1px solid #ddd;padding:.3rem .6rem;text-align:left}
+  code{word-break:break-all} #log{background:#111;color:#ddd;padding:.8rem;border-radius:8px;
+    white-space:pre-wrap;max-height:16rem;overflow:auto;font-size:.85rem}
+  .warn{background:#fff8e1;border:1px solid #e0c36a;border-radius:8px;padding:.6rem .9rem}
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "ethers": "https://esm.sh/ethers@6.13.4",
+    "@fhevm/sdk/ethers": "https://esm.sh/@fhevm/sdk@0.14.9/ethers?deps=ethers@6.13.4",
+    "@fhevm/sdk/chains": "https://esm.sh/@fhevm/sdk@0.14.9/chains?deps=ethers@6.13.4"
+  }
+}
+</script>
+</head>
+<body>
+<h1>SealedCap</h1>
+<p>Sealed-bid allocation on <strong>BSC testnet (chain 97)</strong>, testnet only — no real money.</p>
+<div class="warn">
+  <strong>Privacy model — total public, individual sealed.</strong>
+  Your price, desired amount, raw weight and allocation stay encrypted (FHE) and only
+  you can decrypt your own allocation. After bidding closes, <em>only the aggregate
+  total</em> (<code>totalRaw</code>) is publicly decrypted so allocation can scale
+  pro-rata; no individual bid is ever revealed. If fewer than <code>minBidders</code>
+  bid, the sale cancels and nothing is revealed.
+</div>
+
+<section>
+  <h2>1. Sale</h2>
+  <label>Contract address
+    <input id="contract" value="0x79a57748efa1d49246f861815da52026f2a7f1a7" spellcheck="false">
+  </label>
+  <button id="refresh">Refresh state (read-only, no wallet needed)</button>
+  <table id="state"><tbody><tr><td>loading…</td></tr></tbody></table>
+</section>
+
+<section>
+  <h2>2. Wallet</h2>
+  <button id="connect">Connect wallet + switch to BSC testnet (97)</button>
+  <span id="account">not connected</span>
+</section>
+
+<section>
+  <h2>3. Place a sealed bid</h2>
+  <p>Price ≥ full tier counts at 100% of desired; ≥ half tier at 50%; below half counts 0.
+     <strong>First bid is final</strong> (one bid per address, no edits). The issuer cannot bid.
+     Both values are encrypted in your browser via the Zama relayer SDK before submission.</p>
+  <label>Price (uint64) <input id="price" type="number" min="0" step="1" placeholder="e.g. 12"></label>
+  <label>Desired amount (uint64) <input id="desired" type="number" min="0" step="1" placeholder="e.g. 80"></label>
+  <button id="bid">Encrypt &amp; submit bid</button>
+</section>
+
+<section>
+  <h2>4. Lifecycle (anyone may trigger, in order)</h2>
+  <button id="close">closeBidding (after deadline)</button>
+  <button id="reveal">revealTotal (makes only the aggregate total publicly decryptable)</button>
+  <button id="allocate">Public-decrypt total &amp; allocate (KMS-signed proof)</button>
+  <p id="totalPlain"></p>
+</section>
+
+<section>
+  <h2>5. My allocation</h2>
+  <button id="myAlloc">Decrypt my allocation (only I can)</button>
+  <p id="myAllocOut"></p>
+</section>
+
+<section>
+  <h2>6. Issuer aggregate view</h2>
+  <p>The encrypted <code>aggregate</code> (sum of allocations) is ACL-granted to the issuer only.</p>
+  <button id="agg">Decrypt aggregate (issuer wallet only)</button>
+  <p id="aggOut"></p>
+</section>
+
+<h2>Log</h2>
+<div id="log"></div>
+<script type="module" src="./app.mjs"></script>
+</body>
+</html>
