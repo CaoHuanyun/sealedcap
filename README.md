@@ -30,8 +30,11 @@ injected EIP-1193 wallet, in-browser SDK encryption): tx
 `0x44956ace638432101deae226b15d6ee5b4bf966160bd564ed724daff8076a97c`,
 bidderCount 0→1 on the then-default sale
 (`evidence/browser-hosted-bid-20261223.md`).
-Video (180s demo): https://youtu.be/p-cfadDtePk
-Not yet: scale benchmarks.
+Video (180s demo): https://youtu.be/baID6svhgC4
+Scale: sales are hard-capped at MAX_BIDDERS=200 with batched
+reveal (10/tx) / allocate (5/tx); 50-bidder mock benchmark measured
+(`evidence/scale-benchmark-20261223.md`, `test/SealedCapScale.ts`).
+Not yet: mainnet deployment, security audit, production settlement.
 
 ## The problem
 
@@ -67,11 +70,28 @@ signatures before minting); price/desired/raw and non-claimers stay sealed.
 Address/timing metadata is public — we do not claim metadata privacy.
 See `docs/ACL-and-threat-model.md` for the full matrix and threat model.
 
+## Architecture / ACL at a glance
+
+```mermaid
+flowchart LR
+  B[Bidder browser<br/>encrypt price+desired] -->|ciphertext + deposit| S[SealedCap sale<br/>BSC testnet 97]
+  S -->|close: batched reveal<br/>only totalRaw public| P[Public: totalRaw<br/>+ participant count]
+  S -->|allocate: mulDiv with<br/>verified totalPlain| A[Each bidder:<br/>own allocation only]
+  S -->|aggregate ACL| I[Issuer: allocated<br/>aggregate only]
+  S -.->|time-boxed revocable<br/>delegation via context| U[Auditor: full view<br/>only while granted]
+```
+
 ## Judge quickstart
 
 ```sh
 npm install
-npm test          # Hardhat FHE mock: full flow, cancel, delegation + escrow adversarial (16 tests)
+npm test          # Hardhat FHE mock: full flow, cancel, delegation, escrow adversarial, 50-bidder scale (18 tests)
+npm run compile   # solc 0.8.27; deployed size 24,494 B (EIP-170 limit 24,576)
+# Deploy your own sale (constructor: cap, fullTier, halfTier, deadline,
+# minBidders>=3, depositWei; cap <= uint64.max/200, max 200 bidders):
+#   any Hardhat/ethers deploy of contracts/SealedCap.sol on a Zama FHE
+#   chain (live evidence here is BSC testnet 97); no env vars needed for
+#   tests, Sepolia deploy uses SEPOLIA_RPC_URL/SEPOLIA_PRIVATE_KEY.
 # or open the hosted frontend:
 # https://caohuanyun.github.io/sealedcap/frontend/
 ```
@@ -85,16 +105,13 @@ reconciled allocations 66/33/0, totalRaw=120, escrow balances).
 
 | Layer | State |
 |---|---|
-| Allocation logic + invariants | Real: `contracts/SealedCap.sol` + `test/SealedCap.ts` mock tests |
-| Contract interface + ACL/state-machine semantics | Implemented: `contracts/SealedCap.sol`, matrix in `docs/ACL-and-threat-model.md` |
-| FHE contract on BSC testnet | **Live full flow done**: sale `0x79a57748efa1d49246f861815da52026f2a7f1a7` — 3 encrypted bids (gasUsed 703,962/688,898/688,910) -> close -> revealTotal (670,421) -> relayer public-decrypt totalRaw=120 -> allocate with checkSignatures (826,324) -> own-decrypt 66/33/0 reconciled (`evidence/fhevm-live-20261223.md`). Template mock tests also pass (full flow + below-minBidders cancel, no reveal). Earlier empty sale `0xc240bd0f16b19ff6ca2df220ab8e1a47e6a2295a` is superseded. **Auditor delegation live done**: sale `0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295` — full flow plus delegateAuditor (gasUsed 91,825) -> auditor delegated-decrypt 66/33/0 -> revokeAuditor (48,909) -> decrypt denied again, reconciled (`evidence/delegation-live-20261223.md`). **Escrow/claim live done (minimal loop, not production settlement):**
-sale `0xcd303291c70ab3f8a0db783a6f369a427eeb900e` — 3 bids escrowing 0.005 tBNB each -> allocate 66/33/0 ->
-claim mints 66 + deposit to issuer proceeds -> zero claim refunds deposit
--> issuer withdraws -> transfer 6 (balances 60/6, supply 66), reconciled
-(`evidence/escrow-claim-live-20261223.md`); cancel-path refund and
-forged/repeat/reentrant cases are local-mock adversarial tests
-(`test/SealedCapEscrow.ts`). **Not yet:** scale gas/HCU benchmarks. |
-| Frontend | **Hosted**: https://caohuanyun.github.io/sealedcap/frontend/ (BSC testnet 97; read-only state without wallet via multi-RPC fallback, wallet bid/lifecycle/decrypt, auditor-delegation panel; default judge sale `0x46366c0bc3bdf28d3b3f7a2ac5ddb195c61f31df` (escrow deposit 0.001 tBNB, seeded 3 bids) open until 2027-01-19; see `frontend/README.md` for honest limits) |
+| Allocation logic + invariants | Real: `contracts/SealedCap.sol` + mock tests (full flow, cancel, delegation, escrow, scale) |
+| FHE contract on BSC testnet | **Live full flow**: sale `0x79a57748efa1d49246f861815da52026f2a7f1a7`, 3 encrypted bids -> revealTotal (only totalRaw=120) -> allocate with checkSignatures -> own-decrypt 66/33/0 (`evidence/fhevm-live-20261223.md`) |
+| Auditor delegation | **Live**: sale `0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295`, denied before grant -> 66/33/0 under grant -> denied after revoke (`evidence/delegation-live-20261223.md`); expiry/forged-total cases are local-mock adversarial tests |
+| Escrow/claim | **Live minimal loop (not production settlement)**: sale `0xcd303291c70ab3f8a0db783a6f369a427eeb900e`, 0.005 tBNB/bid escrowed -> claim mints 66 + deposit to issuer proceeds -> zero claim refunds -> issuer withdraws (`evidence/escrow-claim-live-20261223.md`); cancel/repeat/reentrant cases are local-mock tests |
+| Scale | **Measured mock benchmark**: MAX_BIDDERS=200 guard, batched reveal 10/tx (~4.9M gas/batch) + allocate 5/tx (~1.5M gas/batch) at 50 bidders, desired clamped to cap (`evidence/scale-benchmark-20261223.md`); no 50-bidder live run, no mainnet claim |
+| Frontend | **Hosted**: https://caohuanyun.github.io/sealedcap/frontend/ (BSC testnet 97, read-only state without wallet, wallet bid/lifecycle/decrypt, delegation + escrow panels, batched reveal/allocate loops; default judge sale `0x46366c0bc3bdf28d3b3f7a2ac5ddb195c61f31df` open until 2027-01-19; honest limits in `frontend/README.md`) |
+| License | SealedCap contracts MIT (SPDX headers); template base BSD-3-Clause-Clear (`LICENSE`, Zama) |
 
 The demo's view filtering is plaintext simulation of the ACL matrix, not
 cryptography — it makes no confidentiality claim. Design items that

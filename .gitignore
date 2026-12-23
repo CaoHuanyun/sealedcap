@@ -29,3 +29,17 @@ scripts/.live-state.json
 
 # local delegation-live state: ephemeral bidder/auditor keys, never commit
 scripts/.delegation-live-state.json
+
+# SealedCap root additions (merged; no separate sealedcap-root file)
+__pycache__/
+.env*
+!.env.example
+.live-state.json
+scripts/live-flow.mjs
+scripts/live-decrypt-resume.mjs
+scripts/delegation-live.mjs
+scripts/delegation-resume.mjs
+scripts/deploy-fresh-sale.mjs
+scripts/escrow-live.mjs
+scripts/seed-judge-sale.mjs
+scripts/deploy-judge-sale.mjs

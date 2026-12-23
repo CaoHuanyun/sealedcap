@@ -105,6 +105,13 @@ async function refresh() {
       rows.push(['allocation token totalSupply (claimed so far)', totalSupply]);
       rows.push(['issuerProceeds (wei, withdrawable)', issuerProceeds]);
     }
+    const [maxBidders, revealCursor, allocateCursor] = await Promise.all([
+      readOptional((c) => c.MAX_BIDDERS()), readOptional((c) => c.revealCursor()),
+      readOptional((c) => c.allocateCursor()),
+    ]);
+    rows.push(['maxBidders / revealCursor / allocateCursor',
+      maxBidders === null ? 'n/a — legacy pre-batch sale'
+        : `${maxBidders} / ${revealCursor} / ${allocateCursor}`]);
     if (account) rows.push(['my allocation handle', await readWithFallback((c) => c.allocationOf(account))]);
     $('state').querySelector('tbody').innerHTML =
       rows.map(([k, v]) => `<tr><th>${k}</th><td><code>${v}</code></td></tr>`).join('');
@@ -241,11 +248,16 @@ async function allocate() {
     const totalPlain = res.clearValues[0].value;
     const proof = res.checkSignaturesArgs.decryptionProof;
     $('totalPlain').textContent = 'Public total (totalRaw) = ' + totalPlain;
-    log('totalRaw =', totalPlain.toString(), '— sending allocate with KMS proof…');
-    const tx = await c.allocate(totalPlain, proof);
-    log('tx', tx.hash, 'waiting…');
-    const r = await tx.wait();
-    log('allocate confirmed, gasUsed=' + r.gasUsed);
+    log('totalRaw =', totalPlain.toString(), '— sending allocate batches with KMS proof…');
+    for (let i = 0; i < 40; i++) {
+      const tx = await c.allocate(totalPlain, proof);
+      const r = await tx.wait();
+      const cursor = await readOptional((rc) => rc.allocateCursor());
+      const phase = await readWithFallback((rc) => rc.phase());
+      log(`allocate batch ${i + 1} confirmed, gasUsed=${r.gasUsed}` +
+        (cursor === null ? ' (legacy sale)' : `, allocateCursor=${cursor}`));
+      if (Number(phase) === 2 || cursor === null) break; // Allocated / legacy
+    }
     await refresh();
   } catch (e) { fail('allocate', e); }
 }
@@ -286,7 +298,25 @@ $('refresh').onclick = refresh;
 $('connect').onclick = connect;
 $('bid').onclick = bid;
 $('close').onclick = () => lifecycle('closeBidding');
-$('reveal').onclick = () => lifecycle('revealTotal');
+// Batched reveal/allocate (new sales): repeat the same call until the
+// cursor completes. Legacy sales have no cursor getters: one call, as before.
+async function revealBatched() {
+  try {
+    const c = requireSigner();
+    for (let i = 0; i < 40; i++) {
+      const tx = await c.revealTotal();
+      const r = await tx.wait();
+      const cursor = await readOptional((rc) => rc.revealCursor());
+      const done = await readWithFallback((rc) => rc.totalRevealed());
+      const phase = await readWithFallback((rc) => rc.phase());
+      log(`revealTotal batch ${i + 1} confirmed, gasUsed=${r.gasUsed}` +
+        (cursor === null ? ' (legacy sale)' : `, revealCursor=${cursor}`));
+      if (done || Number(phase) === 3 || cursor === null) break; // revealed / cancelled / legacy
+    }
+    await refresh();
+  } catch (e) { fail('revealTotal', e); }
+}
+$('reveal').onclick = revealBatched;
 $('allocate').onclick = allocate;
 $('myAlloc').onclick = async () => {
   try {

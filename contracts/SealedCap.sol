@@ -66,6 +66,16 @@ contract SealedCap is ZamaMultiChainConfig {
 
     /// @notice Hard cap on one auditor delegation window (time-boxed audit).
     uint64 public constant MAX_AUDITOR_DELEGATION = 30 days;
+    /// @notice Hard sale-size guard: reveal/allocate are O(n) FHE loops, so
+    /// one sale accepts at most MAX_BIDDERS bids and each reveal/allocate
+    /// call processes at most BATCH_SIZE bidders (call repeatedly until
+    /// totalRevealed / phase==Allocated). Measured in
+    /// test/SealedCapScale.ts (50-bidder mock benchmark).
+    uint256 public constant MAX_BIDDERS = 200;
+    uint256 public constant BATCH_SIZE = 10;
+    /// @notice allocate (mulDiv per bidder) is HCU-heavier than reveal:
+    /// measured mock HCU limit rejects 10/tx, so allocate batches at 5.
+    uint256 public constant ALLOCATE_BATCH_SIZE = 5;
 
     address public immutable issuer;
     uint64 public immutable supplyCap;
@@ -82,6 +92,13 @@ contract SealedCap is ZamaMultiChainConfig {
     euint64 public totalRaw;
     euint64 public aggregate;
     bool public totalRevealed;
+    /// @notice Batched reveal/allocate cursors (next bidder index).
+    uint256 public revealCursor;
+    uint256 public allocateCursor;
+    /// @notice totalPlain verified on the first allocate batch; later
+    /// batches must present the same value (proof re-verified each call).
+    uint64 private verifiedTotalPlain;
+    bool private allocateStarted;
 
     struct Bid { euint64 price; euint64 desired; euint64 raw; euint64 allocation; bool exists; }
     mapping(address => Bid) private bids;
@@ -129,6 +146,9 @@ contract SealedCap is ZamaMultiChainConfig {
         require(half_ > 0 && half_ < full_, "tiers");
         require(deadline_ > block.timestamp, "deadline");
         require(minBidders_ >= 3, "minBidders>=3");
+        // totalRaw sums <=MAX_BIDDERS clamped raws (each <= cap): keep the
+        // euint64 aggregate provably below overflow.
+        require(cap_ > 0 && cap_ <= type(uint64).max / MAX_BIDDERS, "cap range");
         issuer = msg.sender;
         supplyCap = cap_; tierFullPrice = full_; tierHalfPrice = half_;
         biddingDeadline = deadline_; minBidders = minBidders_;
@@ -142,8 +162,12 @@ contract SealedCap is ZamaMultiChainConfig {
         require(phase == Phase.Bidding && block.timestamp < biddingDeadline, "closed");
         require(msg.sender != issuer, "issuer cannot bid");
         require(!bids[msg.sender].exists, "first bid is final");
+        require(bidders.length < MAX_BIDDERS, "sale full");
         euint64 price = FHE.fromExternal(encPrice, proofPrice);
-        euint64 desired = FHE.fromExternal(encDesired, proofDesired);
+        // Clamp desired to supplyCap on ciphertext: nobody can be
+        // allocated more than the cap, and the clamp bounds totalRaw
+        // (overflow guard, see constructor cap range).
+        euint64 desired = FHE.min(FHE.fromExternal(encDesired, proofDesired), supplyCap);
         bids[msg.sender] = Bid(price, desired, FHE.asEuint64(0), FHE.asEuint64(0), true);
         bidders.push(msg.sender);
         FHE.allowThis(price); FHE.allowThis(desired);
@@ -161,11 +185,18 @@ contract SealedCap is ZamaMultiChainConfig {
         phase = Phase.Closed;
     }
 
+    /// @notice Batched: each call tiers at most BATCH_SIZE bidders into
+    /// the encrypted totalRaw accumulator. Call repeatedly until
+    /// totalRevealed==true (only then is totalRaw publicly decryptable;
+    /// a partial aggregate is never revealed). Below minBidders the
+    /// first call cancels with no reveal.
     function revealTotal() external {
         require(phase == Phase.Closed && !totalRevealed, "phase");
         if (bidders.length < minBidders) { phase = Phase.Cancelled; emit Cancelled(); return; }
-        euint64 total = FHE.asEuint64(0);
-        for (uint256 i = 0; i < bidders.length; i++) {
+        euint64 total = revealCursor == 0 ? FHE.asEuint64(0) : totalRaw;
+        uint256 end = revealCursor + BATCH_SIZE;
+        if (end > bidders.length) end = bidders.length;
+        for (uint256 i = revealCursor; i < end; i++) {
             Bid storage bid = bids[bidders[i]];
             bid.raw = FHE.select(
                 FHE.ge(bid.price, tierFullPrice), bid.desired,
@@ -174,21 +205,36 @@ contract SealedCap is ZamaMultiChainConfig {
             FHE.allow(bid.raw, address(auditorContext));
             total = FHE.add(total, bid.raw);
         }
+        revealCursor = end;
         totalRaw = total;
         FHE.allowThis(total);
-        FHE.makePubliclyDecryptable(total);
-        totalRevealed = true;
+        if (end == bidders.length) {
+            FHE.makePubliclyDecryptable(total);
+            totalRevealed = true;
+        }
     }
 
+    /// @notice Batched: each call allocates at most BATCH_SIZE bidders.
+    /// The KMS proof for totalPlain is re-verified on every call and the
+    /// value must match the first batch. Call repeatedly until
+    /// phase==Allocated; aggregate ACL is granted only on completion.
     function allocate(uint64 totalPlain, bytes calldata signatures) external {
         require(phase == Phase.Closed && totalRevealed, "reveal first");
         bytes32[] memory handles = new bytes32[](1);
         handles[0] = euint64.unwrap(totalRaw);
         FHE.checkSignatures(handles, abi.encode(totalPlain), signatures);
-        emit TotalRawRevealed(totalPlain);
-        euint64 agg = FHE.asEuint64(0);
+        if (!allocateStarted) {
+            allocateStarted = true;
+            verifiedTotalPlain = totalPlain;
+            emit TotalRawRevealed(totalPlain);
+        } else {
+            require(totalPlain == verifiedTotalPlain, "total mismatch");
+        }
+        euint64 agg = allocateCursor == 0 ? FHE.asEuint64(0) : aggregate;
         bool over = totalPlain > supplyCap;
-        for (uint256 i = 0; i < bidders.length; i++) {
+        uint256 end = allocateCursor + ALLOCATE_BATCH_SIZE;
+        if (end > bidders.length) end = bidders.length;
+        for (uint256 i = allocateCursor; i < end; i++) {
             Bid storage bid = bids[bidders[i]];
             bid.allocation = over ? FHE.mulDiv(bid.raw, supplyCap, totalPlain) : bid.raw;
             FHE.allowThis(bid.allocation);
@@ -196,12 +242,15 @@ contract SealedCap is ZamaMultiChainConfig {
             FHE.allow(bid.allocation, address(auditorContext));
             agg = FHE.add(agg, bid.allocation);
         }
+        allocateCursor = end;
         aggregate = agg;
         FHE.allowThis(agg);
-        FHE.allow(agg, issuer);
-        FHE.allow(agg, address(auditorContext));
-        phase = Phase.Allocated;
-        emit Allocated();
+        if (end == bidders.length) {
+            FHE.allow(agg, issuer);
+            FHE.allow(agg, address(auditorContext));
+            phase = Phase.Allocated;
+            emit Allocated();
+        }
     }
 
     /// @notice Voluntarily make ONLY your own allocation publicly

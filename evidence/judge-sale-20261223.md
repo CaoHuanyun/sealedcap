@@ -22,4 +22,4 @@
 - 视频重录：evidence/sealedcap-demo-20261223.mp4 180s/6幕，escrow live
   口径+judge sale+hosted 实机截图，sha256
   49242ebca156d789e0b13c85d3cbc6fa334bd0ca3d65c1b933b878304ce0a0ae。
-  旧 YouTube p-cfadDtePk 为旧版，须父级浏览器重新上传替换链接。
+  新版已上传 https://youtu.be/baID6svhgC4（180s，escrow/judge-sale 口径）。
