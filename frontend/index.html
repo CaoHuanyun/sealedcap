@@ -40,9 +40,14 @@
 <section>
   <h2>1. Sale</h2>
   <label>Contract address
-    <input id="contract" value="0x79a57748efa1d49246f861815da52026f2a7f1a7" spellcheck="false">
+    <input id="contract" value="0x4863c410b4e050a4610c22e8d419983929b64155" spellcheck="false">
   </label>
   <button id="refresh">Refresh state (read-only, no wallet needed)</button>
+  <p>Default is a fresh open sale (bidding until 2027-01-22, cap 100, tiers 10/5,
+     minBidders 3) so you can place a real sealed bid. Completed live sales:
+     <code>0x79a57748efa1d49246f861815da52026f2a7f1a7</code> (full flow, 66/33/0) and
+     <code>0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295</code> (auditor delegation live) —
+     paste either address above to inspect its final state.</p>
   <table id="state"><tbody><tr><td>loading…</td></tr></tbody></table>
 </section>
 
@@ -81,6 +86,26 @@
   <p>The encrypted <code>aggregate</code> (sum of allocations) is ACL-granted to the issuer only.</p>
   <button id="agg">Decrypt aggregate (issuer wallet only)</button>
   <p id="aggOut"></p>
+</section>
+
+<section>
+  <h2>7. Auditor delegation (time-boxed, revocable)</h2>
+  <p>After bidding closes, the issuer can grant an auditor delegated decryption of
+     this sale's auditable handles (price/desired/raw/allocation/aggregate) for a
+     limited time, then revoke it. Delegation is impossible while bidding is open
+     (enforced on chain), so live sealed bids can never be read. The auditor
+     decrypts with a permit naming the per-sale <code>auditorContext</code> as
+     delegator. Proven live on BSC testnet: denied before grant, 66/33/0 under
+     grant, denied after revoke.</p>
+  <label>Auditor address <input id="auditor" placeholder="0x…" spellcheck="false"></label>
+  <label>Grant duration (hours, max 720) <input id="delegHours" type="number" min="1" max="720" value="24"></label>
+  <button id="delegStatus">Check delegation status (read-only)</button>
+  <button id="delegate">delegateAuditor (issuer wallet only)</button>
+  <button id="revoke">revokeAuditor (issuer wallet only)</button>
+  <p id="delegOut"></p>
+  <label>Bidder to audit <input id="auditBidder" placeholder="0x… bidder address" spellcheck="false"></label>
+  <button id="auditorDecrypt">Decrypt bidder allocation as auditor (delegated permit)</button>
+  <p id="auditOut"></p>
 </section>
 
 <h2>Log</h2>

@@ -13,7 +13,12 @@ before grant, decrypted allocations 66/33/0 under a time-boxed grant,
 denied again after revoke (reconciled;
 `evidence/delegation-live-20261223.md`).
 Repo: https://github.com/CaoHuanyun/sealedcap
-Demo (GitHub Pages, enabling): https://caohuanyun.github.io/sealedcap/frontend/
+Demo (hosted, GitHub Pages): https://caohuanyun.github.io/sealedcap/frontend/
+The hosted page defaults to a fresh open sale
+`0x4863c410b4e050a4610c22e8d419983929b64155` (bidding until
+2027-01-22T04:15:51Z, cap 100, tiers 10/5, minBidders 3) so judges can
+place a real sealed bid; read-only state needs no wallet. It also has an
+auditor-delegation panel (grant/revoke/status/delegated decrypt).
 Not yet: published video, escrow/claim, scale benchmarks.
 
 ## The problem
@@ -52,7 +57,7 @@ See `docs/ACL-and-threat-model.md` for the full matrix and threat model.
 ```sh
 npm install
 npm test          # Hardhat FHE mock: full flow, cancel, delegation adversarial
-# or open the Pages frontend (once enabled):
+# or open the hosted frontend:
 # https://caohuanyun.github.io/sealedcap/frontend/
 ```
 
@@ -67,15 +72,14 @@ reconciled allocations 66/33/0, totalRaw=120).
 | Allocation logic + invariants | Real: `contracts/SealedCap.sol` + `test/SealedCap.ts` mock tests |
 | Contract interface + ACL/state-machine semantics | Implemented: `contracts/SealedCap.sol`, matrix in `docs/ACL-and-threat-model.md` |
 | FHE contract on BSC testnet | **Live full flow done**: sale `0x79a57748efa1d49246f861815da52026f2a7f1a7` — 3 encrypted bids (gasUsed 703,962/688,898/688,910) -> close -> revealTotal (670,421) -> relayer public-decrypt totalRaw=120 -> allocate with checkSignatures (826,324) -> own-decrypt 66/33/0 reconciled (`evidence/fhevm-live-20261223.md`). Template mock tests also pass (full flow + below-minBidders cancel, no reveal). Earlier empty sale `0xc240bd0f16b19ff6ca2df220ab8e1a47e6a2295a` is superseded. **Auditor delegation live done**: sale `0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295` — full flow plus delegateAuditor (gasUsed 91,825) -> auditor delegated-decrypt 66/33/0 -> revokeAuditor (48,909) -> decrypt denied again, reconciled (`evidence/delegation-live-20261223.md`). **Not yet:** escrow/claim, scale gas/HCU benchmarks. |
-| Frontend | Wallet frontend for GitHub Pages (enabling): https://caohuanyun.github.io/sealedcap/frontend/ (BSC testnet 97, read-only state + SDK encrypt path; see `frontend/README.md` for honest limits) |
+| Frontend | **Hosted**: https://caohuanyun.github.io/sealedcap/frontend/ (BSC testnet 97; read-only state without wallet via multi-RPC fallback, wallet bid/lifecycle/decrypt, auditor-delegation panel; default sale `0x4863c410b4e050a4610c22e8d419983929b64155` open until 2027-01-22; see `frontend/README.md` for honest limits) |
 
 The demo's view filtering is plaintext simulation of the ACL matrix, not
 cryptography — it makes no confidentiality claim. Design items that
 were open (re-bidding = first bid final, desired-amount backing =
 escrow with refund, half-tier floor for tiny amounts, total-public
 scaling via revealed totalRaw + mulDiv, ACL delegation expiry) are
-now decided on paper in
-the core reveal/allocate flow is now built and deployed (see
+now decided; the core reveal/allocate flow is built and deployed (see
 table); escrow backing remains specified, not built; delegation is
 implemented, adversarially tested locally, and live-verified on BSC
 testnet (grant/decrypt/revoke/denied, see above) — submission copy

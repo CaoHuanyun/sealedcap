@@ -9,7 +9,17 @@ import { SEALEDCAP_ABI } from './abi.mjs';
 
 const CHAIN_ID = 97;
 const CHAIN_HEX = '0x61';
-const RPC = 'https://data-seed-prebsc-1-s1.bnbchain.org:8545';
+// Public BSC testnet RPCs, tried in order. The bnbchain seed nodes use a
+// non-standard :8545 port and intermittently drop browser fetches
+// ("Failed to fetch" on the hosted page), so a standard-443 endpoint with
+// CORS `*` goes first and read-only calls fall through the list.
+const RPCS = [
+  'https://bsc-testnet-rpc.publicnode.com',
+  'https://data-seed-prebsc-1-s1.bnbchain.org:8545',
+  'https://data-seed-prebsc-2-s1.bnbchain.org:8545',
+  'https://data-seed-prebsc-1-s2.bnbchain.org:8545',
+];
+const RPC = RPCS[0];
 const SEPOLIA_RPC = 'https://ethereum-sepolia-rpc.publicnode.com';
 const PHASES = ['Bidding', 'Closed', 'Allocated', 'Cancelled'];
 const $ = (id) => document.getElementById(id);
@@ -28,21 +38,40 @@ const contractAddr = () => {
   if (!ethers.isAddress(a)) throw new Error('invalid contract address: ' + a);
   return a;
 };
-const readContract = () =>
-  new ethers.Contract(contractAddr(), SEALEDCAP_ABI, new ethers.JsonRpcProvider(RPC));
+const rpcProvider = (url) =>
+  new ethers.JsonRpcProvider(url, CHAIN_ID, { staticNetwork: true, batchMaxCount: 1 });
+let workingRpc = null;
+// Run a read against each RPC until one answers (6s timeout each); cache
+// the winner for later reads. Throws only if every endpoint fails.
+async function readWithFallback(fn) {
+  const urls = workingRpc ? [workingRpc, ...RPCS.filter((u) => u !== workingRpc)] : RPCS;
+  let lastErr;
+  for (const url of urls) {
+    try {
+      const c = new ethers.Contract(contractAddr(), SEALEDCAP_ABI, rpcProvider(url));
+      const out = await Promise.race([
+        fn(c),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('RPC timeout: ' + url)), 6000)),
+      ]);
+      if (workingRpc !== url) { workingRpc = url; log('read RPC:', url); }
+      return out;
+    } catch (e) { lastErr = e; log('RPC failed, trying next:', url, '-', e?.shortMessage || e?.message || e); }
+  }
+  throw lastErr || new Error('all RPC endpoints failed');
+}
 
 let signer = null;
 let account = null;
 
 async function refresh() {
   try {
-    const c = readContract();
     const [phase, bidderCount, totalRevealed, issuer, supplyCap, tierFullPrice,
-      tierHalfPrice, biddingDeadline, minBidders, totalRaw, aggregate] = await Promise.all([
-      c.phase(), c.bidderCount(), c.totalRevealed(), c.issuer(), c.supplyCap(),
-      c.tierFullPrice(), c.tierHalfPrice(), c.biddingDeadline(), c.minBidders(),
-      c.totalRaw(), c.aggregate(),
-    ]);
+      tierHalfPrice, biddingDeadline, minBidders, totalRaw, aggregate, auditorContext] =
+      await readWithFallback((c) => Promise.all([
+        c.phase(), c.bidderCount(), c.totalRevealed(), c.issuer(), c.supplyCap(),
+        c.tierFullPrice(), c.tierHalfPrice(), c.biddingDeadline(), c.minBidders(),
+        c.totalRaw(), c.aggregate(), c.auditorContext(),
+      ]));
     const deadline = Number(biddingDeadline);
     const rows = [
       ['phase', `${PHASES[Number(phase)] ?? phase} (${phase})`],
@@ -55,8 +84,9 @@ async function refresh() {
       ['biddingDeadline', `${new Date(deadline * 1000).toISOString()} (unix ${deadline})`],
       ['totalRaw handle (encrypted; publicly decryptable only after revealTotal)', totalRaw],
       ['aggregate handle (encrypted; issuer-only ACL)', aggregate],
+      ['auditorContext (delegation delegator)', auditorContext],
     ];
-    if (account) rows.push(['my allocation handle', await c.allocationOf(account)]);
+    if (account) rows.push(['my allocation handle', await readWithFallback((c) => c.allocationOf(account))]);
     $('state').querySelector('tbody').innerHTML =
       rows.map(([k, v]) => `<tr><th>${k}</th><td><code>${v}</code></td></tr>`).join('');
     log('state refreshed: phase=' + PHASES[Number(phase)], 'bidderCount=' + bidderCount,
@@ -125,13 +155,13 @@ function loadFhevm() {
       await sdk.initFhevmRuntime();
       const provider = signer
         ? signer.provider
-        : new ethers.JsonRpcProvider(RPC);
+        : rpcProvider(workingRpc || RPC);
       const fhevm = sdk.createFhevmClient({
         provider, chain: chains.bscTestnet,
         options: {
           keyVerification: {
             chain: chains.sepolia,
-            client: new ethers.JsonRpcProvider(SEPOLIA_RPC),
+            client: new ethers.JsonRpcProvider(SEPOLIA_RPC, 11155111, { staticNetwork: true, batchMaxCount: 1 }),
           },
         },
       });
@@ -183,7 +213,7 @@ async function lifecycle(fn) {
 async function allocate() {
   try {
     const c = requireSigner();
-    const handle = await readContract().totalRaw();
+    const handle = await readWithFallback((c) => c.totalRaw());
     const fhevm = await loadFhevm();
     log('public-decrypting aggregate totalRaw only (individual bids stay sealed)…');
     const res = await fhevm.decryptPublicValuesWithSignatures({ encryptedValues: [handle] });
@@ -202,7 +232,7 @@ async function allocate() {
 // User-decrypt one handle the connected account is ACL-granted on (own
 // allocation, or aggregate for the issuer). Legacy permit, 1 day, signed by
 // the wallet via EIP-712 — the plaintext never leaves this browser.
-async function decryptHandle(handle, label, outEl) {
+async function decryptHandle(handle, label, outEl, delegatorAddress = null) {
   const c = requireSigner();
   const fhevm = await loadFhevm();
   const transportKeyPair = await fhevm.generateTransportKeyPair();
@@ -220,6 +250,7 @@ async function decryptHandle(handle, label, outEl) {
       },
     },
     transportKeyPair,
+    ...(delegatorAddress ? { delegatorAddress } : {}),
   });
   log('decrypting', label, 'via relayer…');
   const clear = await fhevm.decryptValue({
@@ -239,17 +270,87 @@ $('allocate').onclick = allocate;
 $('myAlloc').onclick = async () => {
   try {
     if (!account) throw new Error('connect wallet first');
-    await decryptHandle(await readContract().allocationOf(account), 'my allocation', $('myAllocOut'));
+    await decryptHandle(await readWithFallback((c) => c.allocationOf(account)), 'my allocation', $('myAllocOut'));
   } catch (e) { fail('decrypt my allocation', e); }
 };
 $('agg').onclick = async () => {
   try {
     if (!account) throw new Error('connect wallet first');
-    const issuer = await readContract().issuer();
+    const issuer = await readWithFallback((c) => c.issuer());
     if (issuer.toLowerCase() !== account.toLowerCase())
       throw new Error('connected account is not the issuer (' + issuer + '); aggregate is issuer-only by ACL');
-    await decryptHandle(await readContract().aggregate(), 'aggregate (issuer view)', $('aggOut'));
+    await decryptHandle(await readWithFallback((c) => c.aggregate()), 'aggregate (issuer view)', $('aggOut'));
   } catch (e) { fail('decrypt aggregate', e); }
+};
+
+// --- Auditor delegation panel ------------------------------------------------
+// Issuer grants/revokes a time-boxed delegated-decryption right (post-close
+// only, enforced on chain). The auditor then decrypts a bidder's allocation
+// with a permit naming the per-sale auditorContext as delegator — the same
+// flow proven live on BSC testnet (evidence/delegation-live-20261223.md).
+const auditorAddr = () => {
+  const a = $('auditor').value.trim();
+  if (!ethers.isAddress(a)) throw new Error('invalid auditor address: ' + a);
+  return a;
+};
+async function delegationStatus() {
+  const auditor = auditorAddr();
+  const [expiry, aclExpiry, context] = await readWithFallback((c) => Promise.all([
+    c.auditorExpiry(auditor), c.auditorDelegationExpiry(auditor), c.auditorContext(),
+  ]));
+  const now = Math.floor(Date.now() / 1000);
+  const active = Number(expiry) > now;
+  $('delegOut').textContent =
+    `auditor ${auditor}: expiry=${expiry} (${Number(expiry) ? new Date(Number(expiry) * 1000).toISOString() : 'none'}), ` +
+    `ACL expiry=${aclExpiry}, active=${active}, delegator(context)=${context}`;
+  log('delegation status: active=' + active, 'expiry=' + expiry);
+  return { auditor, expiry, active, context };
+}
+$('delegStatus').onclick = async () => {
+  try { await delegationStatus(); } catch (e) { fail('delegation status', e); }
+};
+$('delegate').onclick = async () => {
+  try {
+    const c = requireSigner();
+    const auditor = auditorAddr();
+    const hours = Number($('delegHours').value);
+    if (!(hours > 0) || hours > 24 * 30) throw new Error('expiry hours must be 1..720');
+    const issuer = await readWithFallback((rc) => rc.issuer());
+    if (issuer.toLowerCase() !== account.toLowerCase())
+      throw new Error('only the issuer (' + issuer + ') can delegate; connected account is ' + account);
+    const expiry = Math.floor(Date.now() / 1000) + Math.round(hours * 3600);
+    log('delegateAuditor', auditor, 'expiry', expiry, '(reverts while bidding is open, by design)…');
+    const tx = await c.delegateAuditor(auditor, expiry);
+    log('tx', tx.hash, 'waiting…');
+    const r = await tx.wait();
+    log('delegateAuditor confirmed, gasUsed=' + r.gasUsed);
+    await delegationStatus();
+  } catch (e) { fail('delegateAuditor', e); }
+};
+$('revoke').onclick = async () => {
+  try {
+    const c = requireSigner();
+    const auditor = auditorAddr();
+    log('revokeAuditor', auditor, '…');
+    const tx = await c.revokeAuditor(auditor);
+    log('tx', tx.hash, 'waiting…');
+    const r = await tx.wait();
+    log('revokeAuditor confirmed, gasUsed=' + r.gasUsed);
+    await delegationStatus();
+  } catch (e) { fail('revokeAuditor', e); }
+};
+$('auditorDecrypt').onclick = async () => {
+  try {
+    if (!account) throw new Error('connect the auditor wallet first');
+    const bidder = $('auditBidder').value.trim();
+    if (!ethers.isAddress(bidder)) throw new Error('invalid bidder address: ' + bidder);
+    const [handle, context, expiry] = await readWithFallback((c) => Promise.all([
+      c.allocationOf(bidder), c.auditorContext(), c.auditorExpiry(account),
+    ]));
+    log('auditor delegated-decrypt of allocation for', bidder,
+      '(my delegation expiry=' + expiry + ', delegator=' + context + ')…');
+    await decryptHandle(handle, 'audited allocation of ' + bidder, $('auditOut'), context);
+  } catch (e) { fail('auditor decrypt', e); }
 };
 
 refresh();

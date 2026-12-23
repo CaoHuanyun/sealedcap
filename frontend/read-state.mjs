@@ -8,8 +8,8 @@ import { SEALEDCAP_ABI } from './abi.mjs';
 const require = createRequire(new URL('../fhevm-template/package.json', import.meta.url));
 const { ethers } = require('ethers');
 
-const RPC = 'https://data-seed-prebsc-1-s1.bnbchain.org:8545';
-const addr = process.argv[2] || '0x79a57748efa1d49246f861815da52026f2a7f1a7';
+const RPC = 'https://bsc-testnet-rpc.publicnode.com';
+const addr = process.argv[2] || '0x4863c410b4e050a4610c22e8d419983929b64155';
 const PHASES = ['Bidding', 'Closed', 'Allocated', 'Cancelled'];
 
 const provider = new ethers.JsonRpcProvider(RPC);

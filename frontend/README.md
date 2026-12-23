@@ -1,6 +1,7 @@
 # SealedCap frontend (static, BSC testnet)
 
 Single-page wallet frontend for `SealedCap.sol`. No build step.
+**Hosted at https://caohuanyun.github.io/sealedcap/frontend/** (GitHub Pages).
 
 ## Run locally
 
@@ -15,8 +16,11 @@ Any static host works the same way (the folder is self-contained apart from CDN 
 ## What it does
 
 - Read-only sale state without a wallet: phase, bidderCount, totalRevealed,
-  issuer, supplyCap, price tiers, minBidders, deadline, encrypted handles —
-  via public BSC testnet RPC (`data-seed-prebsc-1-s1.bnbchain.org:8545`).
+  issuer, supplyCap, price tiers, minBidders, deadline, encrypted handles,
+  auditorContext — via public BSC testnet RPCs tried in order
+  (`bsc-testnet-rpc.publicnode.com` first, then the bnbchain seed nodes;
+  the seed nodes' non-standard :8545 port intermittently dropped browser
+  fetches on the hosted page, hence the fallback list + 6s timeouts).
 - Connect an EIP-1193 wallet and switch/add BSC testnet (chain 97).
 - Sealed bid: price + desired are encrypted in-browser with the Zama relayer
   SDK (`@fhevm/sdk@0.14.9` ethers entry, CDN importmap in `index.html`), then
@@ -28,9 +32,16 @@ Any static host works the same way (the folder is self-contained apart from CDN 
   public-decrypt total + `allocate(totalPlain, kmsProof)`.
 - Decrypt my own allocation (legacy permit, EIP-712 signed by the wallet);
   issuer-only aggregate decrypt (ACL-enforced on chain).
-- Contract address is editable; default is the completed live testnet sale
-  `0x79a57748efa1d49246f861815da52026f2a7f1a7` (phase Allocated — deploy a
-  fresh sale to bid again).
+- Auditor delegation panel: check status (read-only), issuer
+  `delegateAuditor`/`revokeAuditor`, and auditor delegated-decrypt of a
+  bidder's allocation (permit names the per-sale `auditorContext` as
+  delegator; on chain, delegation is impossible while bidding is open).
+- Contract address is editable; default is a fresh open sale
+  `0x4863c410b4e050a4610c22e8d419983929b64155` (bidding until
+  2027-01-22T04:15:51Z — judges can bid for real). Completed live sales
+  `0x79a57748efa1d49246f861815da52026f2a7f1a7` (full flow) and
+  `0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295` (delegation live) can be
+  pasted in to inspect final state.
 
 ## SDK integration point (honest status)
 
