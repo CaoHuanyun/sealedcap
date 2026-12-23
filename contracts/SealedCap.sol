@@ -128,7 +128,7 @@ contract SealedCap is ZamaMultiChainConfig {
     constructor(uint64 cap_, uint64 full_, uint64 half_, uint64 deadline_, uint64 minBidders_, uint256 depositAmount_) {
         require(half_ > 0 && half_ < full_, "tiers");
         require(deadline_ > block.timestamp, "deadline");
-        require(minBidders_ >= 1, "minBidders");
+        require(minBidders_ >= 3, "minBidders>=3");
         issuer = msg.sender;
         supplyCap = cap_; tierFullPrice = full_; tierHalfPrice = half_;
         biddingDeadline = deadline_; minBidders = minBidders_;

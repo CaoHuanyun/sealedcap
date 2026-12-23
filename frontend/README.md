@@ -45,13 +45,15 @@ Any static host works the same way (the folder is self-contained apart from CDN 
   bidder's allocation (permit names the per-sale `auditorContext` as
   delegator; on chain, delegation is impossible while bidding is open).
 - Contract address is editable; default is a fresh open sale
-  `0x4863c410b4e050a4610c22e8d419983929b64155` (bidding until
-  2027-01-22T04:15:51Z — judges can bid for real). Completed live sales
-  `0x79a57748efa1d49246f861815da52026f2a7f1a7` (full flow) and
-  `0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295` (delegation live) can be
-  pasted in to inspect final state. The default open sale predates the
-  escrow/claim contract (no deposit); escrow sales are created with a
-  non-zero `depositAmount` constructor argument.
+  `0x46366c0bc3bdf28d3b3f7a2ac5ddb195c61f31df` (bidding until
+  2027-01-19T12:00:00Z — judges can bid for real). This is the judge sale: escrow-enabled (`depositAmount` = 0.001 tBNB per
+  bid, auto-attached by the page), seeded with 3 encrypted bids
+  (bidderCount 3, 0.003 tBNB escrowed) so it clears minBidders; after the
+  2027-01-19 deadline anyone can close/reveal/allocate and bidders claim.
+  Completed live sales `0x79a57748efa1d49246f861815da52026f2a7f1a7` (full
+  flow), `0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295` (delegation) and
+  `0xcd303291c70ab3f8a0db783a6f369a427eeb900e` (escrow/claim) can be pasted
+  in to inspect final state.
 
 ## SDK integration point (honest status)
 
@@ -60,9 +62,11 @@ Any static host works the same way (the folder is self-contained apart from CDN 
 (`createFhevmClient({ provider, chain: bscTestnet, options: { keyVerification:
 { chain: sepolia, client } } })`, `fetchFheEncryptionKeyBytes`, `encryptValue`,
 `decryptPublicValuesWithSignatures`, `generateTransportKeyPair` +
-`signLegacyDecryptionPermit` + `decryptValue`). The Node flow is proven live on
-BSC testnet; the browser/CDN path (WASM runtime loading under esm.sh) has not
-been exercised in a real browser yet. If the SDK fails to load, the page shows
+`signLegacyDecryptionPermit` + `decryptValue`). Both paths are proven live on BSC testnet: the Node flow, and the
+browser/CDN path in a real browser session (headless Chromium, injected
+EIP-1193 wallet, in-browser SDK encryption, bid tx
+`0x44956ace638432101deae226b15d6ee5b4bf966160bd564ed724daff8076a97c`;
+see `evidence/browser-hosted-bid-20261223.md` in the project repo). If the SDK fails to load, the page shows
 the error and refuses FHE actions — there is no plaintext fallback. If the CDN
 build cannot run in-browser, bundle `@fhevm/sdk` + `ethers` locally (e.g. Vite)
 and point the importmap at the bundle; no app code changes needed.

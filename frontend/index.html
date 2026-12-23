@@ -43,14 +43,18 @@
 <section>
   <h2>1. Sale</h2>
   <label>Contract address
-    <input id="contract" value="0x4863c410b4e050a4610c22e8d419983929b64155" spellcheck="false">
+    <input id="contract" value="0x46366c0bc3bdf28d3b3f7a2ac5ddb195c61f31df" spellcheck="false">
   </label>
   <button id="refresh">Refresh state (read-only, no wallet needed)</button>
-  <p>Default is a fresh open sale (bidding until 2027-01-22, cap 100, tiers 10/5,
-     minBidders 3) so you can place a real sealed bid. Completed live sales:
-     <code>0x79a57748efa1d49246f861815da52026f2a7f1a7</code> (full flow, 66/33/0) and
-     <code>0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295</code> (auditor delegation live) —
-     paste either address above to inspect its final state.</p>
+  <p>Default is the judge sale (bidding until 2027-01-19 12:00 UTC, cap 100,
+     tiers 10/5, minBidders 3, escrow deposit 0.001 tBNB auto-attached,
+     seeded with 3 encrypted bids) so you can place a real sealed bid and,
+     after the deadline, close/reveal/allocate/claim. Completed live sales:
+     <code>0x79a57748efa1d49246f861815da52026f2a7f1a7</code> (full flow, 66/33/0),
+     <code>0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295</code> (auditor delegation) and
+     <code>0xcd303291c70ab3f8a0db783a6f369a427eeb900e</code> (escrow/claim) —
+     paste any address above to inspect its final state. Need tBNB?
+     BSC testnet faucet: <code>testnet.bnbchain.org/faucet-smart</code>.</p>
   <table id="state"><tbody><tr><td>loading…</td></tr></tbody></table>
 </section>
 

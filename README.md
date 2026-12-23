@@ -15,8 +15,8 @@ denied again after revoke (reconciled;
 Repo: https://github.com/CaoHuanyun/sealedcap
 Demo (hosted, GitHub Pages): https://caohuanyun.github.io/sealedcap/frontend/
 The hosted page defaults to a fresh open sale
-`0x4863c410b4e050a4610c22e8d419983929b64155` (bidding until
-2027-01-22T04:15:51Z, cap 100, tiers 10/5, minBidders 3) so judges can
+`0x46366c0bc3bdf28d3b3f7a2ac5ddb195c61f31df` (bidding until
+2027-01-19T12:00:00Z, cap 100, tiers 10/5, minBidders 3) so judges can
 place a real sealed bid; read-only state needs no wallet. It also has an
 auditor-delegation panel (grant/revoke/status/delegated decrypt).
 Escrow/claim (minimal economic loop) has also run live on BSC testnet:
@@ -28,7 +28,7 @@ and the unclaimed bidder's deposit remains escrowed
 placed a real sealed bid from a true browser session (headless Chromium,
 injected EIP-1193 wallet, in-browser SDK encryption): tx
 `0x44956ace638432101deae226b15d6ee5b4bf966160bd564ed724daff8076a97c`,
-bidderCount 0→1 on the default sale
+bidderCount 0→1 on the then-default sale
 (`evidence/browser-hosted-bid-20261223.md`).
 Video (180s demo): https://youtu.be/p-cfadDtePk
 Not yet: scale benchmarks.
@@ -94,7 +94,7 @@ claim mints 66 + deposit to issuer proceeds -> zero claim refunds deposit
 (`evidence/escrow-claim-live-20261223.md`); cancel-path refund and
 forged/repeat/reentrant cases are local-mock adversarial tests
 (`test/SealedCapEscrow.ts`). **Not yet:** scale gas/HCU benchmarks. |
-| Frontend | **Hosted**: https://caohuanyun.github.io/sealedcap/frontend/ (BSC testnet 97; read-only state without wallet via multi-RPC fallback, wallet bid/lifecycle/decrypt, auditor-delegation panel; default sale `0x4863c410b4e050a4610c22e8d419983929b64155` open until 2027-01-22; see `frontend/README.md` for honest limits) |
+| Frontend | **Hosted**: https://caohuanyun.github.io/sealedcap/frontend/ (BSC testnet 97; read-only state without wallet via multi-RPC fallback, wallet bid/lifecycle/decrypt, auditor-delegation panel; default judge sale `0x46366c0bc3bdf28d3b3f7a2ac5ddb195c61f31df` (escrow deposit 0.001 tBNB, seeded 3 bids) open until 2027-01-19; see `frontend/README.md` for honest limits) |
 
 The demo's view filtering is plaintext simulation of the ACL matrix, not
 cryptography — it makes no confidentiality claim. Design items that

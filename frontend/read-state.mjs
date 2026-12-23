@@ -9,7 +9,7 @@ const require = createRequire(new URL('../fhevm-template/package.json', import.m
 const { ethers } = require('ethers');
 
 const RPC = 'https://bsc-testnet-rpc.publicnode.com';
-const addr = process.argv[2] || '0x4863c410b4e050a4610c22e8d419983929b64155';
+const addr = process.argv[2] || '0x46366c0bc3bdf28d3b3f7a2ac5ddb195c61f31df';
 const PHASES = ['Bidding', 'Closed', 'Allocated', 'Cancelled'];
 
 const provider = new ethers.JsonRpcProvider(RPC);
