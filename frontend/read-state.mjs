@@ -7,6 +7,32 @@
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { SEALEDCAP_ABI } from './abi.mjs';
+import { isoFromUnixSeconds } from './human.mjs';
+
+const USAGE = 'usage: node frontend/read-state.mjs [0x<40-hex contract address>]\n' +
+  'Read-only BSC testnet state (no wallet, no writes). No argument reads ' +
+  'the default judge sale. --help/-h prints this text.';
+const argv = process.argv.slice(2);
+// Judge path: --help must not load ethers or touch the network, and a
+// typo'd flag / extra argument / malformed address must fail loudly
+// (exit 2) instead of being treated as a contract address (probe:
+// `--help` previously exited 1 with an npm-install error).
+if (argv.length === 1 && (argv[0] === '--help' || argv[0] === '-h')) {
+  console.log(USAGE);
+  process.exit(0);
+}
+if (argv.length > 1 ||
+    (argv.length === 1 &&
+     !/^0x[0-9a-fA-F]{40}$/.test(argv[0]))) {
+  console.error(USAGE);
+  process.exit(2);
+}
+if (argv.length === 1 &&
+    argv[0].toLowerCase() === '0x0000000000000000000000000000000000000000') {
+  console.error('ERROR: contract address must not be the zero address');
+  console.error(USAGE);
+  process.exit(2);
+}
 
 const normalize = (mod) => mod?.ethers ?? mod?.default?.ethers ?? mod?.default ?? mod;
 
@@ -53,8 +79,8 @@ try {
     issuer, supplyCap: supplyCap.toString(),
     tierFullPrice: tierFullPrice.toString(), tierHalfPrice: tierHalfPrice.toString(),
     minBidders: minBidders.toString(),
-    biddingDeadline: Number(biddingDeadline),
-    biddingDeadlineISO: new Date(Number(biddingDeadline) * 1000).toISOString(),
+    biddingDeadline: biddingDeadline.toString(),
+    biddingDeadlineISO: isoFromUnixSeconds(biddingDeadline),
   }, null, 2));
 } catch (err) {
   console.error(`ERROR: read-state failed for ${addr} via ${RPC}: ${err?.shortMessage || err?.message || err}`);

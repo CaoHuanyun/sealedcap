@@ -5,6 +5,21 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { SEALEDCAP_ABI } from './abi.mjs';
 
+const USAGE = 'usage: node frontend/check-abi.mjs\n' +
+  'Reconcile frontend/abi.mjs against the compiled artifact ' +
+  '(exit 0 = identical ABI). Takes no arguments; --help/-h prints this text.';
+const argv = process.argv.slice(2);
+// A typo'd flag previously ran the check anyway and exited 0, so a
+// mis-typed invocation looked like a verified ABI (probe).
+if (argv.length === 1 && (argv[0] === '--help' || argv[0] === '-h')) {
+  console.log(USAGE);
+  process.exit(0);
+}
+if (argv.length > 0) {
+  console.error(USAGE);
+  process.exit(2);
+}
+
 const candidates = [
   '../artifacts/contracts/SealedCap.sol/SealedCap.json',
   '../fhevm-template/artifacts/contracts/SealedCap.sol/SealedCap.json',

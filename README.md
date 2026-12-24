@@ -1,5 +1,17 @@
 # SealedCap — sealed-bid allocation with tiered caps (BNB Privacy Hackathon, Zama track)
 
+## TL;DR
+
+- **What**: sealed-bid token-sale allocation on FHE — price/desired/allocation
+  stay encrypted, only the aggregate `totalRaw` is revealed after close.
+- **Proof**: three reconciled live sales on BSC testnet (full flow 66/33/0,
+  auditor delegation denied→granted→denied, escrow/claim mint+refund),
+  plus a real sealed bid placed from the hosted page.
+- **Try it (1 minute)**: hosted demo https://caohuanyun.github.io/sealedcap/frontend/ (read-only state, no wallet; replay a completed sale in one click) · video (180s) https://youtu.be/baID6svhgC4
+- **Honest limits**: testnet only, minimal escrow loop, no audit, and a
+  known issuer sockpuppet-auditor residual risk — see Limitations and the
+  production design in `docs/ROADMAP-v2.md`.
+
 Status: **registered on HackQuest, submission-ready** (final HackQuest
 submission is filed by the owner; this line is synced to the submitted
 state immediately after filing — until then it does not claim submitted).
@@ -37,7 +49,7 @@ injected EIP-1193 wallet, in-browser SDK encryption): tx
 `0x44956ace638432101deae226b15d6ee5b4bf966160bd564ed724daff8076a97c`,
 bidderCount 0→1 on the then-default sale
 (`evidence/browser-hosted-bid-20261223.md`).
-Video (180s demo): https://youtu.be/baID6svhgC4
+Video (180s demo, local master file ffprobe-verified 180.0s): https://youtu.be/baID6svhgC4
 Scale: sales are hard-capped at MAX_BIDDERS=200 with batched
 reveal (10/tx) / allocate (5/tx); 50-bidder mock benchmark measured
 (`evidence/scale-benchmark-20261223.md`, `test/SealedCapScale.ts`).
@@ -62,7 +74,20 @@ stated here and reconciled in the evidence files):
 | Full flow `0x79a57748efa1d49246f861815da52026f2a7f1a7` | 3 bids → `totalRaw=120` publicly decrypted → allocations **66/33/0** (sum 99, leftover 1) | https://testnet.bscscan.com/address/0x79a57748efa1d49246f861815da52026f2a7f1a7 |
 | Auditor delegation `0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295` | `totalRaw=120` → **66/33/0**; auditor decrypt denied before grant, decrypted 66/33/0 under grant, denied after revoke | https://testnet.bscscan.com/address/0x91709a70a8971a9fe1b4ba8102a120c8fbfd8295 |
 | Escrow/claim `0xcd303291c70ab3f8a0db783a6f369a427eeb900e` | `totalRaw=120` → **66/33/0**; claim minted **66** + 0.005 tBNB deposit to issuer proceeds (withdrawn), zero-allocation claim refunded 0.005 tBNB in full, unclaimed deposit stays escrowed | https://testnet.bscscan.com/address/0xcd303291c70ab3f8a0db783a6f369a427eeb900e |
-4. **Video (180s)**: https://youtu.be/baID6svhgC4 · **Tests**: `npm test` (18 mock tests incl. 50-bidder scale).
+4. **Video (180s)**: https://youtu.be/baID6svhgC4 · **Tests**: `npm test` (18 mock tests: 15 SealedCap incl. 50-bidder scale + 3 upstream FHECounter template smoke tests kept from the official Zama template base). CI (`.github/workflows/ci.yml`) runs compile + tests on push/PR.
+
+## Where each judging dimension is visible
+
+The track's five judging dimensions are listed below; per-dimension
+weights are not published, so none are claimed here.
+
+| Dimension | See it in | Honest boundary |
+|---|---|---|
+| Use case | Sealed-bid allocation where confidentiality is load-bearing: visible bids leak intent (front-running, copy-trading, issuer discrimination) — "The problem" + worked example below | One allocation rule (full/half/zero tiers), not a general auction platform |
+| Confidentiality design | Total-public / individual-sealed disclosure, ACL matrix + residual-risk note below, `docs/ACL-and-threat-model.md`; auditor delegation live denied→66/33/0→denied (`evidence/delegation-live-20261223.md`) | Address/timing metadata public; issuer sockpuppet-auditor residual risk disclosed, not solved in this build |
+| Functionality | Three reconciled live sales on BSC testnet (end-state table above): full flow, delegation, escrow/claim mint+refund; 18 mock tests incl. 50-bidder scale | Testnet only; escrow is a minimal loop, not production settlement |
+| UX | Hosted demo https://caohuanyun.github.io/sealedcap/frontend/ — read-only state with no wallet, one-click replay of completed sales, real sealed bid from the page (`evidence/browser-hosted-bid-20261223.md`), 180s video | Bidding needs a wallet + testnet funds; SDK/ethers load from CDNs (fallback banner if both fail) |
+| Mainnet readiness | Deploy path for BSC mainnet (56) configured the same way, scale projection + mainnet cost model below, production design in `docs/ROADMAP-v2.md` | **Not deployed to mainnet, no security audit** — readiness is a documented path, not a claim |
 
 ## The problem
 
@@ -223,8 +248,10 @@ deployment and no security audit yet (see Limitations).
 
 ## Limitations & production v2 (honest)
 
+Full production design for each item below: `docs/ROADMAP-v2.md` (design only, nothing there is built or claimed).
+
 - **Issuer-seed exception**: seed plaintext is known to the issuer who placed it; the public/other bidders cannot decompose `totalRaw`, the issuer can bound (not read) a judge's raw. V2: third-party or multi-party seeding, or unseeded sales relying on minBidders.
 - **No claim deadline** in this build: unclaimed deposits stay escrowed (shown live). V2: claim window + sweep-to-issuer/treasury after deadline, disclosed pre-bid.
 - Flat deposit (not desired-proportional), full/half/zero tiers (no price discovery/partial fills), first bid final, allocation-token ledger is minimal (not full ERC-20 settlement), no mainnet deployment, no security audit, contract 24,494 B leaves ~82 B under EIP-170 so v2 needs size work (libraries/externalising) before new features.
 - **Issuer sockpuppet-auditor residual risk**: delegation only blocks `auditor == issuer`; an issuer delegating post-close to its own second address can decrypt all individual bids/allocations. No bidder consent / multisig / auditor registry in this build — production must add one before claiming issuer-blindness against a malicious issuer.
-- Depends on Zama relayer/KMS availability; the hosted frontend loads **both ethers and the Zama SDK from the esm.sh CDN** (no local bundle, no SRI in this build). If that CDN fails, the static page, privacy model and end-state table still render and a plain-language fallback banner explains the outage, but read-only on-chain state, replay and bidding are all unavailable until the CDN recovers (ethers itself is CDN-loaded, so RPC reads cannot run either).
+- Depends on Zama relayer/KMS availability; the hosted frontend loads ethers and the Zama SDK from CDNs — **esm.sh primary with a jsDelivr fallback at the same pinned versions** (`frontend/cdn.mjs`; no local bundle, no SRI in this build). If both CDNs fail, the static page, privacy model and end-state table still render and a plain-language fallback banner explains the outage, but read-only on-chain state, replay and bidding are unavailable until a CDN recovers. The fallback path is unit-tested with a mocked importer; it has not been live-verified in a browser with esm.sh blocked.

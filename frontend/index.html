@@ -4,12 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SealedCap — sealed-bid allocation (BSC testnet)</title>
+<meta name="description" content="Sealed-bid token-sale allocation on FHE (BSC testnet only, no real money): price/desired/allocation stay encrypted, only the aggregate totalRaw is revealed. Replay three reconciled live sales (66/33/0) read-only, no wallet needed.">
 <style>
   body{font-family:system-ui,sans-serif;max-width:880px;margin:2rem auto;padding:0 1rem;line-height:1.5;background:#0b1020;color:#e8ecf4}h1{margin-bottom:.2rem}h2{margin-top:.2rem}a{color:#8ab4ff}.role{display:inline-block;font-size:.75rem;border:1px solid #5b6b8c;border-radius:999px;padding:.05rem .55rem;margin-left:.5rem;color:#b9c6e2;vertical-align:middle}
   section{border:1px solid #2a3552;background:#121a30;border-radius:12px;padding:1rem;margin:1rem 0}
   label{display:block;margin:.4rem 0} input{padding:.35rem;width:min(34rem,90%)}
   button{padding:.45rem .9rem;margin:.25rem .25rem .25rem 0;cursor:pointer}
   button:disabled{cursor:not-allowed;opacity:.5}
+  button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #ffd166;outline-offset:2px}
+  @media (max-width:640px){body{margin:1rem auto}table{display:block;overflow-x:auto}button{min-height:2.75rem}}
   table{border-collapse:collapse} td,th{border:1px solid #2a3552;padding:.3rem .6rem;text-align:left}
   code{word-break:break-all} #log{background:#111;color:#ddd;padding:.8rem;border-radius:8px;
     white-space:pre-wrap;max-height:16rem;overflow:auto;font-size:.85rem}
@@ -48,12 +51,12 @@
 </div>
 <div id="cdn-fallback" class="warn" hidden>
   <strong>The app could not load (CDN problem).</strong>
-  This page loads both ethers and the Zama SDK from the esm.sh CDN, and
-  they have not arrived — so on-chain state, replay and bidding are
-  unavailable right now and nothing can be sent. The privacy model above
-  and the completed-sale end-state table below are static and still
-  readable. Check your connection and reload the page; if esm.sh is down,
-  try again later (this build has no local bundle fallback).
+  This page loads ethers and the Zama SDK from CDNs (esm.sh primary,
+  jsDelivr fallback) and neither copy has arrived — so on-chain state,
+  replay and bidding are unavailable right now and nothing can be sent.
+  The privacy model above and the completed-sale end-state table below
+  are static and still readable. Check your connection and reload the
+  page (this build has no local bundle fallback).
 </div>
 
 <section>
@@ -97,7 +100,7 @@
      (example below) · 4) after its deadline anyone can close/reveal/allocate, then
      only you can decrypt your allocation. Sections 6–7 are issuer/auditor only;
      bidders need 1–5 and 8.</p>
-  <table id="state"><tbody><tr><td>loading…</td></tr></tbody></table>
+  <table id="state" aria-live="polite" aria-label="Sale state"><tbody><tr><td>loading…</td></tr></tbody></table>
 </section>
 
 <section>
@@ -118,6 +121,8 @@
   <label>Desired amount (uint64) <input id="desired" type="number" min="0" step="1" placeholder="e.g. 80"></label>
   <button id="example" type="button">Fill example (price 12 = full tier, desired 80)</button>
   <button id="bid" disabled title="Connect wallet and load sale state first">Encrypt &amp; submit bid</button>
+  <p><progress id="bid-progress" max="100" value="0" hidden style="width:100%"></progress>
+  <span id="bid-progress-label" aria-live="polite"></span></p>
   <p>Worked example: cap 100, tiers 10/5 — price 12 counts raw 80, price 7 counts raw 40, price 3 counts 0; allocations then scale pro-rata if totalRaw exceeds cap. Units are abstract allocation units, not currency.</p>
 </section>
 
@@ -152,7 +157,7 @@
      delegator. Proven live on BSC testnet: denied before grant, 66/33/0 under
      grant, denied after revoke.</p>
   <label>Auditor address <input id="auditor" placeholder="0x…" spellcheck="false"></label>
-  <label>Grant duration (hours, max 720) <input id="delegHours" type="number" min="1" max="720" value="24"></label>
+  <label>Grant duration (hours, max 720) <input id="delegHours" type="number" min="1" max="720" step="1" inputmode="numeric" value="24"></label>
   <button id="delegStatus">Check delegation status (read-only)</button>
   <button id="delegate" disabled title="Available after bidding closes, issuer wallet connected">delegateAuditor (issuer wallet only)</button>
   <button id="revoke" disabled title="Available after bidding closes, issuer wallet connected">revokeAuditor (issuer wallet only)</button>
@@ -183,7 +188,7 @@
 </section>
 
 <h2>Log</h2>
-<div id="log"></div>
+<div id="log" role="log" aria-live="polite" aria-label="Activity log"></div>
 <script>
 (function(){var q=new URLSearchParams(location.search).get('sale');
  if(q&&/^0x[0-9a-fA-F]{40}$/.test(q))document.getElementById('contract').value=q;
@@ -196,7 +201,7 @@
  setTimeout(function(){if(window.__sealedcapAppLoaded)return;
    var b=document.getElementById('cdn-fallback');if(b)b.hidden=false;
    var l=document.getElementById('log');
-   if(l&&!l.textContent.trim())l.textContent='The app could not load: ethers and the Zama SDK come from the esm.sh CDN and have not arrived, so on-chain state, replay and bidding are unavailable and nothing was sent. The static privacy model and end-state table above still work. Check your connection and reload; no local bundle fallback in this build.';},8000);
+   if(l&&!l.textContent.trim())l.textContent='The app could not load: ethers and the Zama SDK come from CDNs (esm.sh + jsDelivr fallback) and neither copy has arrived, so on-chain state, replay and bidding are unavailable and nothing was sent. The static privacy model and end-state table above still work. Check your connection and reload; no local bundle fallback in this build.';},8000);
 })();
 </script>
 <script type="module" src="./app.mjs"></script>

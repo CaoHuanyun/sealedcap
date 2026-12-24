@@ -22,6 +22,19 @@ Any static host works the same way (the folder is self-contained apart from CDN 
   the seed nodes' non-standard :8545 port intermittently dropped browser
   fetches on the hosted page, hence the fallback list + 6s timeouts).
 - Connect an EIP-1193 wallet and switch/add BSC testnet (chain 97).
+  Switching account or chain in the wallet afterwards clears the captured
+  session (`accountsChanged`/`chainChanged`/`disconnect` listeners in
+  `frontend/session.mjs`): write buttons disable and an explicit reconnect
+  is required, so a tx can never be signed by a different account or on a
+  different chain than the page displays. An async write already preparing
+  (bid/claim/delegate/decrypt, allocate/reveal batches) snapshots its
+  account+contract and aborts before signing/sending if either changed
+  while it was preparing. Wallet actions are single-flight: while one
+  is in flight (e.g. the ~1-minute first bid encrypt) every write button
+  disables and extra clicks are refused, never queued, so a double-click
+  cannot start a duplicate bid/batch flow. Deadline gating also
+  re-evaluates every second, so Bid disables itself when the deadline
+  passes on an already-open page.
 - Sealed bid: price + desired are encrypted in-browser with the Zama relayer
   SDK (`@fhevm/sdk@0.14.9` ethers entry, CDN importmap in `index.html`), then
   `submitBid(encPrice, proof, encDesired, proof)`. First bid is final; the
@@ -81,7 +94,10 @@ Any static host works the same way (the folder is self-contained apart from CDN 
 ## SDK integration point (honest status)
 
 `app.mjs:loadFhevm()` dynamically imports `@fhevm/sdk/ethers` +
-`@fhevm/sdk/chains` from esm.sh and mirrors the proven Node live flow
+`@fhevm/sdk/chains` from esm.sh (importmap), retrying the same pinned
+version from jsDelivr `+esm` if esm.sh fails; ethers itself is loaded by
+`frontend/cdn.mjs` (esm.sh primary, jsDelivr fallback, same pinned
+6.13.4) and mirrors the proven Node live flow
 (`createFhevmClient({ provider, chain: bscTestnet, options: { keyVerification:
 { chain: sepolia, client } } })`, `fetchFheEncryptionKeyBytes`, `encryptValue`,
 `decryptPublicValuesWithSignatures`, `generateTransportKeyPair` +
@@ -90,11 +106,13 @@ browser/CDN path in a real browser session (headless Chromium, injected
 EIP-1193 wallet, in-browser SDK encryption, bid tx
 `0x44956ace638432101deae226b15d6ee5b4bf966160bd564ed724daff8076a97c`;
 see `evidence/browser-hosted-bid-20261223.md` in the project repo). CDN
-honesty: **both ethers and the SDK load from esm.sh** (no local bundle, no
-SRI). If esm.sh fails, `app.mjs` never runs: the static privacy model and
-end-state table still render and a plain-language fallback banner explains
-the outage, but read-only state, replay and bidding are all unavailable
-(ethers is CDN-loaded too, so RPC reads cannot run). If only the SDK fails
+honesty: **ethers and the SDK are CDN-loaded (esm.sh primary, jsDelivr
+fallback; no local bundle, no SRI)**. Only if both CDNs fail does
+`app.mjs` stop: the static privacy model and end-state table still render
+and a plain-language fallback banner explains the outage, but read-only
+state, replay and bidding are unavailable. The fallback loader is
+unit-tested with a mocked importer, not yet live-verified with esm.sh
+blocked in a browser. If only the SDK fails
 to load, the page shows the error and refuses FHE actions — there is no
 plaintext fallback. To remove the CDN dependency, bundle `@fhevm/sdk` +
 `ethers` locally (e.g. Vite) and point the importmap at the bundle; no app
@@ -110,6 +128,7 @@ npm run compile                # builds artifacts/ for the ABI check
 node --check frontend/app.mjs
 node frontend/check-abi.mjs    # frontend ABI === compiled artifact ABI
 node frontend/read-state.mjs   # read-only live state of the default contract
+# both check scripts: --help prints usage without deps/network; bad args exit 2
 ```
 
 Both check scripts also work in the local layout where the Hardhat project
